@@ -24,7 +24,7 @@ namespace CherryCollector.States.GameStates
     ///       - Processing retry/quit button clicks    
     ///   KEY DIFFERENCE FROM ResetGame():
     ///   RestartLevel() keeps the current level index - player doesn't lose
-    ///   progress to earlier levels. Only the hero state resets.     
+    ///   progress to earlier levels. Only the hero resets (lives refilled).
     /// </summary>
     public class GameOverState : IGameState
     {

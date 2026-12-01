@@ -21,13 +21,19 @@ namespace CherryCollector.Entities.World
     ///       the enemy dies, the hero bounces and loses no life
     ///     • Any other enemy or spike contact costs a life, starts a 1 s hurt
     ///       cooldown and knocks the hero away from the hazard's center
-    ///     • Reset() is used for every (re)spawn: new game, restart and next level
+    ///     • Two kinds of respawn: Reset() starts a new game (lives back to
+    ///       GameSettings.MaxLives), Respawn() moves to a level's spawn point and
+    ///       keeps the lives (next level)
+    ///     • Landing on two overlapping enemies in the same frame stomps both
+    ///       and never hurts the hero
     ///   COMPONENT DEPENDENCIES:    
-    ///     • PhysicsManager: Handles gravity, velocity, collision resolution  
+    ///     • PhysicsManager: Handles gravity, velocity, collision resolution (private;
+    ///       states use ApplyPhysics()/StopJump())
     ///     • AnimationManager: Manages sprite animations (idle, walk, hurt, death)  
     ///     • IInputReader: Abstracts player input (keyboard, gamepad, etc.)      
     ///     • CollisionManager: Detects collisions with world objects     
-    /// • LevelManager: Provides access to current level objects  
+    ///     • LevelManager: Provides access to current level objects (private)
+    ///     • GameSettings: Provides MaxLives (normal or hardcore)  
     ///   DESIGN PATTERNS APPLIED:     
     ///   [STATE PATTERN]  
     ///   Hero uses IHeroState to change behavior at runtime: 
@@ -64,11 +70,17 @@ namespace CherryCollector.Entities.World
     {
         private const int FixedWidth = 26;
         private const int FixedHeight = 28;
-        public int MaxLives { get; set; } = 3;
 
-        public Vector2 Position { get; set; }
-        public Vector2 Speed { get; set; }
-        public IInputReader InputReader { get; set; }
+        public Vector2 Position { get; private set; }
+        public Vector2 Speed { get; private set; }
+        public IInputReader InputReader { get; }
+
+        // IMovable lets PhysicsManager write the position; nobody else can through Hero's public API
+        Vector2 IMovable.Position
+        {
+            get => Position;
+            set => Position = value;
+        }
         public int Width => FixedWidth;
         public int Height => FixedHeight;
         public Rectangle Bounds => new Rectangle((int)Position.X, (int)Position.Y, Width, Height);
@@ -81,11 +93,14 @@ namespace CherryCollector.Entities.World
         public AnimationManager AnimationManager { get; private set; }
 
 
-        public PhysicsManager PhysicsManager { get; private set; }
+        // SOLID - Dependency Inversion: We depend on the managers, not the implementation details.
+        private readonly PhysicsManager _physicsManager;
+        private readonly LevelManager _levelManager;
+        private readonly CollisionManager _collisionManager;
+        private readonly GameSettings _settings;
 
-        public LevelManager LevelManager { get; private set; }
-        // SOLID - Dependency Inversion: We depend on the manager, not the implementation details.
-        private CollisionManager _collisionManager;
+        /// <summary>Current velocity (read-only view of the physics state).</summary>
+        public Vector2 Velocity => _physicsManager.Velocity;
 
         private IHeroState _currentState;
         private int _lives;
@@ -108,16 +123,18 @@ namespace CherryCollector.Entities.World
         }
         private float _hurtTimer;
         private float _previousBottom;
+        private bool _wasFalling; // falling when this frame's collisions started (see IsStomping)
         private const float StompTolerance = 6f;
         private const float HurtCooldown = 1.0f;
 
 
-        public Hero(Texture2D walk, Texture2D idle, Texture2D hurt, Texture2D death, IInputReader input, LevelManager levelManager, CollisionManager collisionManager, PhysicsManager physicsManager)
+        public Hero(Texture2D walk, Texture2D idle, Texture2D hurt, Texture2D death, IInputReader input, LevelManager levelManager, CollisionManager collisionManager, PhysicsManager physicsManager, GameSettings settings)
         {
             InputReader = input;
-            LevelManager = levelManager;
+            _levelManager = levelManager;
             _collisionManager = collisionManager;
-            PhysicsManager = physicsManager;
+            _physicsManager = physicsManager;
+            _settings = settings;
 
             AnimationManager = new AnimationManager(
                 new IdleAnimation(idle),
@@ -138,13 +155,34 @@ namespace CherryCollector.Entities.World
             _currentState.Enter(this);
         }
 
+        /// <summary>Runs gravity, jumping and collision resolution (called by NormalState).</summary>
+        public void ApplyPhysics(GameTime gameTime)
+        {
+            _physicsManager.Update(this, _levelManager.CurrentLevelObjects, gameTime);
+        }
+
+        /// <summary>Cuts a rising jump short (called by DeadState).</summary>
+        public void StopJump()
+        {
+            _physicsManager.CancelJump();
+        }
+
+        /// <summary>Takes away the hero's walking speed (called by DeadState).</summary>
+        public void StopMoving()
+        {
+            Speed = Vector2.Zero;
+        }
+
         public void Update(GameTime gameTime)
         {
             _previousBottom = Position.Y + Height;
             _currentState.Update(this, gameTime);
 
+            // Decided once per frame: the first stomp bounces the hero upwards, and a second
+            // enemy hit in the same frame must still count as a stomp.
+            _wasFalling = _physicsManager.Velocity.Y > 0;
 
-            _collisionManager.CheckCollisions(this, LevelManager.CurrentLevelObjects);
+            _collisionManager.CheckCollisions(this, _levelManager.CurrentLevelObjects);
 
             if (_hurtTimer > 0)
                 _hurtTimer -= (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -168,7 +206,7 @@ namespace CherryCollector.Entities.World
                 if (IsStomping(enemy))
                 {
                     enemy.Kill();
-                    PhysicsManager.ApplyStompBounce();
+                    _physicsManager.ApplyStompBounce();
                     return;
                 }
             }
@@ -183,15 +221,25 @@ namespace CherryCollector.Entities.World
         }
 
 
+        /// <summary>New game: moves to the spawn point and refills the lives from GameSettings.</summary>
         public void Reset(Vector2 spawnPosition)
         {
+            Respawn(spawnPosition);
+            Lives = _settings.MaxLives;
+        }
+
+        /// <summary>
+        /// Moves to the spawn point (e.g. a new level) and keeps the current lives.
+        /// Also clears the hurt cooldown, knockback, velocity and animation.
+        /// </summary>
+        public void Respawn(Vector2 spawnPosition)
+        {
             Position = spawnPosition;
-            Lives = MaxLives;
             _hurtTimer = 0;
             Speed = new Vector2(150f, 0);
 
             // Clean reset of physics
-            PhysicsManager.Reset();
+            _physicsManager.Reset();
             AnimationManager.Reset();
 
             SetState(new NormalState());
@@ -213,18 +261,18 @@ namespace CherryCollector.Entities.World
         // Hero is falling and was at/above the enemy's top last frame (within a few px)
         private bool IsStomping(Enemy enemy)
         {
-            return PhysicsManager.Velocity.Y > 0 && _previousBottom <= enemy.Bounds.Top + StompTolerance;
+            return _wasFalling && _previousBottom <= enemy.Bounds.Top + StompTolerance;
         }
 
         private void Bounce(IGameObject hazard)
         {
             // Delegate bounce physics to the manager
-            PhysicsManager.ApplyBounce();
+            _physicsManager.ApplyBounce();
 
             // Push away from the hazard's center; the manager applies it through collision resolution
             float heroCenter = Bounds.Center.X;
             float hazardCenter = hazard.Bounds.Center.X;
-            PhysicsManager.ApplyKnockback(heroCenter >= hazardCenter ? 1 : -1);
+            _physicsManager.ApplyKnockback(heroCenter >= hazardCenter ? 1 : -1);
         }
 
         public void Draw(SpriteBatch spriteBatch)

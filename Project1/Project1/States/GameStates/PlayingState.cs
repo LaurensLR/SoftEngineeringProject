@@ -21,8 +21,8 @@ namespace CherryCollector.States.GameStates
     ///   handles it all.       
     ///   [MEDIATOR PATTERN]   
     ///   PlayingState acts as a mediator between systems:     
-    ///     - Doesn't check door.IsPlayerInside directly      
-    ///     - Asks LevelManager.CheckLevelCompletion() instead    
+    ///     - Doesn't inspect the doors directly      
+    ///     - Asks LevelManager.CheckLevelCompletion(game.Hero.Bounds) instead    
     ///   This decouples PlayingState from internal level implementation.    
     ///   SOLID PRINCIPLES APPLIED:      
     ///   [S] Single Responsibility Principle (SRP):
@@ -84,13 +84,13 @@ namespace CherryCollector.States.GameStates
             }
 
             // WIN CHECK: SRP/MEDIATOR - Ask LevelManager, don't inspect door directly
-            if (game.LevelManager.CheckLevelCompletion())
+            if (game.LevelManager.CheckLevelCompletion(game.Hero.Bounds))
             {
                 if (game.LevelManager.HasMoreLevels())
                 {
                     // Progress to next level
                     game.LevelManager.NextLevel();
-                    game.Hero.Reset(new Vector2(0, 450)); // also clears hurt cooldown, knockback and animation
+                    game.Hero.Respawn(game.LevelManager.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
                     game.UiManager.ShowLevelIntro();
                 }
                 else
@@ -100,7 +100,7 @@ namespace CherryCollector.States.GameStates
                 }
             }
             // LOCKED DOOR: Player at door but hasn't collected all cherries
-            else if (game.LevelManager.IsPlayerAtLockedDoor())
+            else if (game.LevelManager.IsPlayerAtLockedDoor(game.Hero.Bounds))
             {
                 game.UiManager.DisplayMessage("COLLECT ALL CHERRIES TO EXIT!", 1.5f);
             }

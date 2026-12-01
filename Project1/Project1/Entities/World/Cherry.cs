@@ -1,4 +1,4 @@
-using CherryCollector.Core;
+ï»¿using CherryCollector.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -15,8 +15,8 @@ namespace CherryCollector.Entities.World
     ///   Level doesn't instantiate Cherry directly.    
     ///   [OBSERVER PATTERN (implicit)]     
     ///   The Cherry's state change (IsCollected = true) is observed by:   
-    ///     • LevelManager: Checks AllCherriesCollected() for door unlock     
-    ///     • LevelManager.Update(): Removes collected cherries 
+    ///     â€¢ LevelManager: Checks AllCherriesCollected() for door unlock     
+    ///     â€¢ LevelManager.Update(): Removes collected cherries 
     ///   SOLID PRINCIPLES APPLIED:    
     ///   [S] Single Responsibility Principle (SRP):         
     ///       Cherry ONLY tracks its own collected state and visual.   

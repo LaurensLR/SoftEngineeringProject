@@ -7,6 +7,7 @@ using CherryCollector.Systems.Capture;
 using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector
 {
@@ -40,8 +41,9 @@ namespace CherryCollector
     ///   This makes testing easier and reduces coupling.          
     ///   [STRATEGY PATTERN]        
     ///   ResetGame() vs RestartLevel() - two different reset strategies:    
-    ///     - ResetGame(): Full reset to level 0 (from menu or after winning)    
-    ///     - RestartLevel(): Keep current level, just reset hero (after death)   
+    ///     - ResetGame(): Full reset to level 0 (from menu or after winning), lives refilled    
+    ///     - RestartLevel(): Keep current level, reset hero and refill lives (retry after game over)
+    ///   Moving on to the next level keeps the lives (see PlayingState).   
     ///   SOLID PRINCIPLES APPLIED:       
     ///   [O] Open/Closed Principle (OCP):       
     ///       Game1 is OPEN for extension (add new states) but CLOSED for  
@@ -56,6 +58,7 @@ namespace CherryCollector
     ///       - UI → UIManager   
     ///       - Levels → LevelManager 
     ///   SCREEN SCALING SYSTEM:
+    ///   F11 or Alt+Enter toggles windowed (1280x720) and fullscreen; the matrix is rebuilt then.
     ///   The game is designed for 800x480 (VirtualWidth x VirtualHeight).     
     ///   ScaleMatrix transforms this to any screen resolution while maintaining     
     ///   aspect ratio and centering the view. All game logic uses virtual coords.  
@@ -71,6 +74,7 @@ namespace CherryCollector
         public LevelManager LevelManager { get; private set; }
         public UIManager UiManager { get; private set; }
         public SpriteFont Font { get; private set; }
+        public GameSettings Settings { get; } = new GameSettings(); // menu options, e.g. hardcore
 
         // STATE PATTERN - Current game state (menu, playing, gameover, win)
         private IGameState _currentState;
@@ -79,10 +83,9 @@ namespace CherryCollector
         public Matrix ScaleMatrix { get; private set; }
         private const int VirtualWidth = 800;
         private const int VirtualHeight = 480;
-
-        // SYSTEM MANAGERS - Encapsulated physics and collision handling
-        private CollisionManager _collisionManager;
-        private PhysicsManager _physicsManager;
+        private const int WindowedWidth = 1280;
+        private const int WindowedHeight = 720;
+        private bool _fullscreenKeyWasDown; // edge detection for F11 / Alt+Enter
 
         // CAPTURE MODE - null in a normal run; the game itself never checks what it does
         private readonly CaptureDirector _capture;
@@ -118,11 +121,8 @@ namespace CherryCollector
             }
 
             IsMouseVisible = true;
-            _graphics.PreferredBackBufferWidth = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width;
-            _graphics.PreferredBackBufferHeight = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height;
-            _graphics.IsFullScreen = true;
             _graphics.HardwareModeSwitch = false;
-            _graphics.ApplyChanges();
+            SetFullscreen(true);
         }
 
         /// <summary>
@@ -131,19 +131,47 @@ namespace CherryCollector
         /// </summary>
         protected override void Initialize()
         {
-            // Calculate scale to fit virtual resolution in actual screen
-            float scaleX = (float)GraphicsDevice.Viewport.Width / VirtualWidth;
-            float scaleY = (float)GraphicsDevice.Viewport.Height / VirtualHeight;
-            float finalScale = MathHelper.Min(scaleX, scaleY);
-
-            // Calculate offset to center the view (letterboxing)
-            float posX = (GraphicsDevice.Viewport.Width - VirtualWidth * finalScale) / 2;
-            float posY = (GraphicsDevice.Viewport.Height - VirtualHeight * finalScale) / 2;
-
-            ScaleMatrix = Matrix.CreateScale(finalScale, finalScale, 1f) *
-             Matrix.CreateTranslation(posX, posY, 0f);
+            UpdateScaleMatrix();
 
             base.Initialize();
+        }
+
+        /// <summary>Fits the virtual 800x480 screen into the current back buffer (scale + letterboxing).</summary>
+        private void UpdateScaleMatrix()
+        {
+            ScaleMatrix = ScreenScale.CreateMatrix(
+                GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height, VirtualWidth, VirtualHeight);
+        }
+
+        /// <summary>Switches between fullscreen (desktop size) and a 1280x720 window.</summary>
+        private void SetFullscreen(bool fullscreen)
+        {
+            if (fullscreen)
+            {
+                var mode = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+                _graphics.PreferredBackBufferWidth = mode.Width;
+                _graphics.PreferredBackBufferHeight = mode.Height;
+            }
+            else
+            {
+                _graphics.PreferredBackBufferWidth = WindowedWidth;
+                _graphics.PreferredBackBufferHeight = WindowedHeight;
+            }
+
+            _graphics.IsFullScreen = fullscreen;
+            _graphics.ApplyChanges();
+        }
+
+        // F11 or Alt+Enter, on key press only (holding the key doesn't flicker between modes)
+        private bool IsFullscreenTogglePressed()
+        {
+            var keys = Keyboard.GetState();
+            bool alt = keys.IsKeyDown(Keys.LeftAlt) || keys.IsKeyDown(Keys.RightAlt);
+            bool down = keys.IsKeyDown(Keys.F11) || (alt && keys.IsKeyDown(Keys.Enter));
+
+            bool pressed = down && !_fullscreenKeyWasDown;
+            _fullscreenKeyWasDown = down;
+            return pressed;
         }
 
         /// <summary>
@@ -170,17 +198,14 @@ namespace CherryCollector
             // Create factory and managers (FACTORY PATTERN for level objects)
             var factory = new LevelObjectFactory(tile, spike, cherry, door, snail, bat);
             LevelManager = new LevelManager(factory);
-            _collisionManager = new CollisionManager();
-            _physicsManager = new PhysicsManager();
+            var collisionManager = new CollisionManager();
+            var physicsManager = new PhysicsManager();
 
             // Create input strategy (STRATEGY PATTERN - keyboard, or the script in capture mode)
             IInputReader input = _capture != null ? _capture.Input : new KeyBoardReader();
 
             // Create hero with all dependencies injected
-            Hero = new Hero(walk, idle, hurt, death, input, LevelManager, _collisionManager, _physicsManager)
-            {
-                Position = new Vector2(0, 450)
-            };
+            Hero = new Hero(walk, idle, hurt, death, input, LevelManager, collisionManager, physicsManager, Settings);
             UiManager = new UIManager(Font, Hero, LevelManager);
 
             // STATE PATTERN: Start with menu screen
@@ -203,7 +228,7 @@ namespace CherryCollector
         public void ResetGame()
         {
             LevelManager.ResetLevel(true);  // true = go back to level 0
-            Hero.Reset(new Vector2(0, 450));
+            Hero.Reset(LevelManager.SpawnPoint);
             UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
         }
@@ -215,7 +240,7 @@ namespace CherryCollector
         public void RestartLevel()
         {
             LevelManager.ResetLevel(false); // false = stay on current level
-            Hero.Reset(new Vector2(0, 450));
+            Hero.Reset(LevelManager.SpawnPoint);
             UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
         }
@@ -226,6 +251,13 @@ namespace CherryCollector
         /// </summary>
         protected override void Update(GameTime gameTime)
         {
+            // Windowed/fullscreen toggle (not in capture mode, which always runs 800x480 windowed)
+            if (_capture == null && IsActive && IsFullscreenTogglePressed())
+            {
+                SetFullscreen(!_graphics.IsFullScreen);
+                UpdateScaleMatrix();
+            }
+
             // Capture mode: one Update per Draw, so every screenshot shows its own frame
             if (_capture == null || _capture.BeginFrame(this))
             {

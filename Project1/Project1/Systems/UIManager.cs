@@ -1,4 +1,4 @@
-using CherryCollector.Entities.World;
+﻿using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;

@@ -1,6 +1,5 @@
-using CherryCollector.Core;
+ï»¿using CherryCollector.Core;
 using CherryCollector.Entities.Base;
-using CherryCollector.Entities.Enemies;
 using CherryCollector.Entities.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -16,28 +15,28 @@ namespace CherryCollector.Levels
     ///   the game to interact with levels without knowing internal details.  
     ///   ENCAPSULATION:    
     ///   PlayingState asks high-level questions:     
-    ///    • "Is the level complete?" (not "Is door.IsPlayerInside true?")    
-    ///     • "Are all cherries collected?" (not manual LINQ queries)  
+    ///    â€¢ "Is the level complete?" (not "Does the hero overlap this door?")    
+    ///     â€¢ "Are all cherries collected?" (not manual LINQ queries)  
     ///   This hides implementation details from game state code.   
     ///   DESIGN PATTERNS APPLIED:    
     ///   [FACADE PATTERN]   
     ///   LevelManager provides a simplified interface to the level subsystem
     ///   [MEDIATOR PATTERN]   
     ///   LevelManager mediates between:
-    ///  • Game states (PlayingState) and level data
-    ///     • Level objects and the game loop (Update/Draw)    
+    ///  â€¢ Game states (PlayingState) and level data
+    ///     â€¢ Level objects and the game loop (Update/Draw)    
     ///   Objects don't communicate directly with game states.  
     ///   SOLID PRINCIPLES APPLIED:   
     ///   [S] Single Responsibility Principle (SRP):   
     ///       LevelManager coordinates level lifecycle only.    
     ///       It doesn't:     
-    ///     • Parse level maps (Level does that)   
-    ///    • Create objects (Factory does that)   
-    ///    • Handle hero physics (PhysicsManager does that)
+    ///     â€¢ Parse level maps (Level does that)   
+    ///    â€¢ Create objects (Factory does that)   
+    ///    â€¢ Handle hero physics (PhysicsManager does that)
     ///   [O] Open/Closed Principle (OCP):    
     ///       New level features (checkpoints, secrets) can be added by:  
-    ///       • Adding new query methods (HasCheckpoint(), GetSecretCount())   
-    ///    • Existing code doesn't need modification      
+    ///       â€¢ Adding new query methods (HasCheckpoint(), GetSecretCount())   
+    ///    â€¢ Existing code doesn't need modification      
     ///   [L] Liskov Substitution Principle (LSP):   
     ///       LevelManager doesn't prevent extending/overriding behavior.   
     ///       (e.g., CustomLevelManager can override NextLevel() logic)   
@@ -47,8 +46,11 @@ namespace CherryCollector.Levels
     ///   [D] Dependency Inversion Principle (DIP):  
     ///       LevelManager works with IGameObject interface.    
     ///     Uses LINQ OfType<T> for type-specific queries (Cherry, Door).   
+    ///       It also implements IWorldQuery, so objects such as the Snail read the
+    ///       world through that small interface. Update() calls every object the
+    ///       same way and never checks types.
     /// </summary>
-    public class LevelManager
+    public class LevelManager : IWorldQuery
     {
         private readonly LevelObjectFactory _factory;
         private readonly Level _levelData;
@@ -61,7 +63,7 @@ namespace CherryCollector.Levels
         public LevelManager(LevelObjectFactory factory)
         {
             _factory = factory;
-            _levelData = new Level(_factory);
+            _levelData = new Level(_factory, this);
             CountCherries();
         }
 
@@ -82,16 +84,37 @@ namespace CherryCollector.Levels
         }
 
 
-        public bool CheckLevelCompletion()
+        /// <summary>Where the hero starts this level (the `P` tile in the map).</summary>
+        public Vector2 SpawnPoint => _levelData.SpawnPoint;
+
+        /// <summary>True when the hero stands in any door and every cherry is collected.</summary>
+        public bool CheckLevelCompletion(Rectangle heroBounds)
         {
-            var door = CurrentLevelObjects.OfType<Door>().FirstOrDefault();
-            return door != null && door.IsPlayerInside && AllCherriesCollected();
+            return IsInAnyDoor(heroBounds) && AllCherriesCollected();
         }
 
-        public bool IsPlayerAtLockedDoor()
+        /// <summary>True when the hero stands in a door but cherries are still missing.</summary>
+        public bool IsPlayerAtLockedDoor(Rectangle heroBounds)
         {
-            var door = CurrentLevelObjects.OfType<Door>().FirstOrDefault();
-            return door != null && door.IsPlayerInside && !AllCherriesCollected();
+            return IsInAnyDoor(heroBounds) && !AllCherriesCollected();
+        }
+
+        private bool IsInAnyDoor(Rectangle heroBounds)
+        {
+            return CurrentLevelObjects.OfType<Door>().Any(d => d.Overlaps(heroBounds));
+        }
+
+        // IWorldQuery: solid blocks around an object (used by the Snail)
+        public bool IsSolidAt(Rectangle area)
+        {
+            return SolidBlocksIn(area).Any();
+        }
+
+        public IEnumerable<Rectangle> SolidBlocksIn(Rectangle area)
+        {
+            return CurrentLevelObjects
+                .Where(o => o.CollisionType == CollisionType.Block && o.Bounds.Intersects(area))
+                .Select(o => o.Bounds);
         }
 
 
@@ -126,8 +149,7 @@ namespace CherryCollector.Levels
 
             foreach (var obj in objectsToUpdate)
             {
-                if (obj is Snail snail) snail.Update(gameTime, CurrentLevelObjects);
-                else obj.Update(gameTime);
+                obj.Update(gameTime);
             }
 
             _levelData.LevelObjects.RemoveAll(o => (o is Cherry c && c.IsCollected) || (o is Enemy e && e.IsDead));

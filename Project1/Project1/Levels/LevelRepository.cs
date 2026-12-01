@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+ï»¿using System.Collections.Generic;
 
 namespace CherryCollector.Levels
 {
@@ -7,29 +7,31 @@ namespace CherryCollector.Levels
     ///   PURPOSE:   
     ///   Stores all raw level data as string arrays. Separates level content from   
     ///   level parsing and game logic. Single source of truth for level designs.    
+    ///   MAP CHARACTERS: # block, ^ spike, C cherry, D door, S snail, B bat,
+    ///   P hero spawn (exactly one per level), . empty
     ///   LEVEL THEMES:  
-    ///     • Level 1: "Parkour Basics" - Introduction to spikes and cherries   
-    ///     • Level 2: "Enter the Snail" - Ground patrol enemies introduced   
-    ///     • Level 3: "Terror from Above" - Flying bat enemies introduced  
+    ///     â€¢ Level 1: "Parkour Basics" - Introduction to spikes and cherries   
+    ///     â€¢ Level 2: "Enter the Snail" - Ground patrol enemies introduced   
+    ///     â€¢ Level 3: "Terror from Above" - Flying bat enemies introduced  
     ///   DESIGN PATTERNS APPLIED:  
     ///   [REPOSITORY PATTERN]
     ///   LevelRepository is a data access layer that:     
-    ///     • Provides a collection of level data   
-    ///     • Abstracts data storage from data consumers    
-    ///     • Could be extended to load from files, database, or network    
+    ///     â€¢ Provides a collection of level data   
+    ///     â€¢ Abstracts data storage from data consumers    
+    ///     â€¢ Could be extended to load from files, database, or network    
     ///   [DATA ACCESS OBJECT (DAO) PATTERN]  
     ///   Similar to DAO - provides data without exposing storage mechanism.  
     ///   Currently hardcoded, but could easily become:   
-    ///     • File-based: Load from .txt or .json files    
-    ///     • Resource-based: Embed in game assets    
+    ///     â€¢ File-based: Load from .txt or .json files    
+    ///     â€¢ Resource-based: Embed in game assets    
     ///   Consumers (Level class) wouldn't need to change.   
     ///   SOLID PRINCIPLES APPLIED:      
     ///   [S] Single Responsibility Principle (SRP):  
     ///       LevelRepository ONLY stores and provides level data.   
     ///       It doesn't:  
-    ///    • Parse the strings (Level does that) 
-    ///  • Create game objects (Factory does that)   
-    ///    • Know about game logic or win conditions    
+    ///    â€¢ Parse the strings (Level does that) 
+    ///  â€¢ Create game objects (Factory does that)   
+    ///    â€¢ Know about game logic or win conditions    
     ///   [O] Open/Closed Principle (OCP):   
     ///       New levels can be added by simply adding new string[] entries.    
     ///       No existing code needs modification.   
@@ -77,7 +79,7 @@ namespace CherryCollector.Levels
                 "..................................................",
                 ".............#####................................", // 25
                 "..................................................",
-                ".......^^.........................................",
+                "P......^^.........................................",
                 ".....#######......................................",
                 "##################################################", // 29 (Floor)
             });
@@ -114,7 +116,7 @@ namespace CherryCollector.Levels
                 "...####.........................##################",
                 "..........................................#.......",
                 "..........................................#.......",
-                "..........##......................................",
+                "P.........##......................................",
                 "............^^^^^#.....S.......#..............D...",
                 "##################################################",
             });
@@ -151,7 +153,7 @@ namespace CherryCollector.Levels
                 "..................................................",
                 "............B......^..............................",
                 "...............########...........................",
-                "..................................................",
+                "P.................................................",
                 "..................................................",
                 "##################################################",
             });

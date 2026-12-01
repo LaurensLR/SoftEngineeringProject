@@ -28,8 +28,8 @@ namespace CherryCollector.States.GameStates
     ///       - Processing menu button clicks     
     ///       - Transitioning to PlayingState  
     ///   HARDCORE MODE:   
-    ///   Toggles Hero.MaxLives between 3 (normal) and 1 (hardcore). 
-    ///   When MaxLives is 1, one hit means instant game over!    
+    ///   Toggles GameSettings.Hardcore, so a new game starts with 3 (normal) or
+    ///   1 (hardcore) lives. With 1 life, one hit means instant game over!
     /// </summary>
     public class StartState : IGameState
     {
@@ -79,7 +79,7 @@ namespace CherryCollector.States.GameStates
             }
 
             // Sync button text with actual game state
-            _hardcoreButton.Text = (game.Hero.MaxLives == 1) ? "HARDCORE: ON" : "HARDCORE: OFF";
+            _hardcoreButton.Text = game.Settings.Hardcore ? "HARDCORE: ON" : "HARDCORE: OFF";
 
             // START: Begin new game
             if (_startButton.IsClicked(game.ScaleMatrix))
@@ -90,7 +90,7 @@ namespace CherryCollector.States.GameStates
             // HARDCORE: Toggle difficulty
             if (_hardcoreButton.IsClicked(game.ScaleMatrix))
             {
-                game.Hero.MaxLives = (game.Hero.MaxLives == 3) ? 1 : 3;
+                game.Settings.Hardcore = !game.Settings.Hardcore;
                 _inputDelay = 0.2f; // Prevent rapid toggling
             }
 

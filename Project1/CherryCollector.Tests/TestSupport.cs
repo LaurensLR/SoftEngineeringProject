@@ -1,4 +1,4 @@
-using CherryCollector.Core;
+﻿using CherryCollector.Core;
 using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.Systems;
@@ -69,9 +69,10 @@ namespace CherryCollector.Tests
             return level;
         }
 
-        public static Hero CreateHero(FakeInput input, LevelManager level, Vector2 position)
+        public static Hero CreateHero(FakeInput input, LevelManager level, Vector2 position, GameSettings settings = null)
         {
-            var hero = new Hero(null, null, null, null, input, level, new CollisionManager(), new PhysicsManager());
+            var hero = new Hero(null, null, null, null, input, level, new CollisionManager(), new PhysicsManager(),
+                settings ?? new GameSettings());
             hero.Reset(position);
             return hero;
         }

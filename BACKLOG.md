@@ -110,7 +110,12 @@ The goal is more game. Each mechanic gets a level that teaches it. This sprint n
 ## Decisions
 
 - 2025-11-18: **No jump animation.** Keep it that way, unless you change this decision.
-- Lives per level: **open** (F9).
+- 2026-12-01: **Lives carry over between levels** (F9). Lives are refilled only when a new game starts (start menu, or RETRY after game over). `Hero.Respawn` keeps lives, `Hero.Reset` refills them. This makes the extra-life pickup (C4) meaningful.
+- 2026-12-01: **Hero spawn is the `P` map character** (F2). Every level has exactly one `P`. `Level.SpawnPoint` and `LevelManager.SpawnPoint` expose it and every respawn uses it.
+- 2026-12-01: **Snails read the world through `IWorldQuery`** (F5). The factory injects it, so `LevelManager.Update` no longer checks types. Snails also get gravity (F6).
+- 2026-12-01: **Difficulty goes through `GameSettings`** (F8). The Hero gets it in its constructor and no longer exposes a public `MaxLives`.
+- 2026-12-01: **F11 and Alt+Enter toggle windowed (1280x720) and fullscreen** (F10). The game still starts fullscreen.
+- 2026-12-01: **All `.cs` files are UTF-8 with BOM** (F3).
 
 ## Suggested order
 

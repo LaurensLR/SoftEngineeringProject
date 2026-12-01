@@ -38,10 +38,8 @@ namespace CherryCollector.States.HeroStates
 
         public void Update(Hero hero, GameTime gameTime)
         {
-            var objects = hero.LevelManager.CurrentLevelObjects;
-
             // Jumping (coyote time, buffer, variable height) is handled inside PhysicsManager
-            hero.PhysicsManager.Update(hero, objects, gameTime);
+            hero.ApplyPhysics(gameTime);
 
             hero.AnimationManager.Update(new Vector2(hero.InputReader.ReadInput().X, 0), gameTime);
         }

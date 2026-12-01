@@ -1,5 +1,4 @@
 ﻿using CherryCollector.States.GameStates;
-using Microsoft.Xna.Framework;
 using System;
 
 namespace CherryCollector.Systems.Capture
@@ -19,8 +18,6 @@ namespace CherryCollector.Systems.Capture
     /// </summary>
     public static class CaptureScripts
     {
-        private static readonly Vector2 Spawn = new Vector2(0, 450);
-
         public static CaptureScript Create(string name)
         {
             return name switch
@@ -63,7 +60,7 @@ namespace CherryCollector.Systems.Capture
         private static void AdvanceLevel(Game1 game)
         {
             game.LevelManager.NextLevel();
-            game.Hero.Reset(Spawn);
+            game.Hero.Respawn(game.LevelManager.SpawnPoint);
             game.UiManager.ShowLevelIntro();
             game.SetGameState(new PlayingState());
         }

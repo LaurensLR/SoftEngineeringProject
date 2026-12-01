@@ -1,4 +1,4 @@
-using CherryCollector.Core;
+ï»¿using CherryCollector.Core;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -11,25 +11,25 @@ namespace CherryCollector.Systems
     ///   Centralized physics system that handles gravity, velocity, jumping, and    
     ///   collision resolution for movable entities (Hero). 
     ///   JUMP FEEL:
-    ///     • A jump needs a fresh press (holding the key never bunny-hops)
-    ///     • Coyote time: a jump still works shortly after leaving a ledge
-    ///     • Jump buffer: a press shortly before landing jumps on landing
-    ///     • Variable height: releasing the key early cuts the rise
-    ///     • Knockback: a short horizontal push that ignores input (walls still stop it)
-    ///     • Bodies land flush on the tile top, so IsGrounded stays true while standing
+    ///     â€¢ A jump needs a fresh press (holding the key never bunny-hops)
+    ///     â€¢ Coyote time: a jump still works shortly after leaving a ledge
+    ///     â€¢ Jump buffer: a press shortly before landing jumps on landing
+    ///     â€¢ Variable height: releasing the key early cuts the rise
+    ///     â€¢ Knockback: a short horizontal push that ignores input (walls still stop it)
+    ///     â€¢ Bodies land flush on the tile top, so IsGrounded stays true while standing
     ///   DESIGN PATTERNS APPLIED:    
     ///   [COMPONENT PATTERN / MANAGER PATTERN]       
     ///   PhysicsManager encapsulates all physics logic in one place.     
     ///   Hero doesn't calculate physics - it delegates to this manager.   
     ///   This makes physics:  
-    ///     • Reusable (other entities could use it)    
-    ///     • Testable (can unit test physics in isolation)  
-    ///    • Maintainable (physics changes don't touch Hero code)   
+    ///     â€¢ Reusable (other entities could use it)    
+    ///     â€¢ Testable (can unit test physics in isolation)  
+    ///    â€¢ Maintainable (physics changes don't touch Hero code)   
     ///   [SEPARATION OF CONCERNS]    
     ///   Physics (movement, gravity, collision) is separated from:   
-    ///    • Input (handled by IInputReader)
-    ///     • Animation (handled by AnimationManager) 
-    ///     • Game logic (handled by Hero states)
+    ///    â€¢ Input (handled by IInputReader)
+    ///     â€¢ Animation (handled by AnimationManager) 
+    ///     â€¢ Game logic (handled by Hero states)
     ///   SOLID PRINCIPLES APPLIED:     
     ///   [S] Single Responsibility Principle (SRP):  
     ///       PhysicsManager ONLY handles physics calculations.    
@@ -41,15 +41,15 @@ namespace CherryCollector.Systems
     ///       PhysicsManager works with IMovable interface.
     ///       It doesn't depend on Hero specifically - could work with any movable.  
     ///   PHYSICS CONSTANTS:       
-    ///     • Gravity: 1500 pixels/sec² (downward acceleration)   
-    ///     • JumpStrength: -450 pixels/sec (initial upward velocity)    
-    ///     • BounceStrength: -350 pixels/sec (damage bounce)     
-    ///     • StompBounceStrength: -300 pixels/sec (bounce after stomping an enemy)
-    ///     • MaxFallSpeed: 600 pixels/sec (prevents tunnelling through tiles)
-    ///     • JumpCutFactor 0.45, CoyoteTime 0.1 s, JumpBufferTime 0.12 s
-    ///     • Knockback: 200 pixels/sec for 0.15 s
-    ///     • MapWidth: 800 pixels (prevents leaving screen)     
-    ///     • MaxPenetrationMap: 24 pixels (max overlap correction)  
+    ///     â€¢ Gravity: 1500 pixels/secÂ² (downward acceleration)   
+    ///     â€¢ JumpStrength: -450 pixels/sec (initial upward velocity)    
+    ///     â€¢ BounceStrength: -350 pixels/sec (damage bounce)     
+    ///     â€¢ StompBounceStrength: -300 pixels/sec (bounce after stomping an enemy)
+    ///     â€¢ MaxFallSpeed: 600 pixels/sec (prevents tunnelling through tiles)
+    ///     â€¢ JumpCutFactor 0.45, CoyoteTime 0.1 s, JumpBufferTime 0.12 s
+    ///     â€¢ Knockback: 200 pixels/sec for 0.15 s
+    ///     â€¢ MapWidth: 800 pixels (prevents leaving screen)     
+    ///     â€¢ MaxPenetrationMap: 24 pixels (max overlap correction)  
     /// </summary>
     public class PhysicsManager
     {

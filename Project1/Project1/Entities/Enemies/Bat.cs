@@ -1,4 +1,4 @@
-using CherryCollector.Entities.Base;
+ï»¿using CherryCollector.Entities.Base;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using CherryCollector.Graphics;
@@ -15,8 +15,8 @@ namespace CherryCollector.Entities.Enemies
     ///   DESIGN PATTERNS APPLIED:    
     ///   [TEMPLATE METHOD PATTERN - Override]      
     ///   Bat overrides BOTH Update() AND Draw() from Enemy:  
-    ///     • Update(): Custom sine wave movement  
-    ///     • Draw(): Custom centering logic for variable-size frames   
+    ///     â€¢ Update(): Custom sine wave movement  
+    ///     â€¢ Draw(): Custom centering logic for variable-size frames   
     ///   [COMPONENT PATTERN]     
     ///   Uses shared AnimationManager from Enemy base for consistent animation   
     ///   handling across all enemy types.       

@@ -37,10 +37,10 @@ namespace CherryCollector.Core
         Vector2 Position { get; set; }
 
         /// <summary>Movement speed multiplier (pixels per second)</summary>
-        Vector2 Speed { get; set; }
+        Vector2 Speed { get; }
 
         /// <summary>The input strategy for reading movement commands</summary>
-        IInputReader InputReader { get; set; }
+        IInputReader InputReader { get; }
 
         /// <summary>Entity width for collision calculations</summary>
         int Width { get; }

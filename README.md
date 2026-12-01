@@ -1,20 +1,112 @@
-yes
+# Cherry dungeons
 
-## Verifying the game without playing it
+A 2D pixel platformer made with MonoGame (C#, .NET 8) for the Software Engineering course. You play a small
+white hero in a dungeon: collect every cherry in a level, dodge spikes and enemies, then walk into the door to
+reach the next level. The game has three levels, a start menu, a pause menu, game over and win screens, and a
+hardcore mode with one life.
 
-Run these from the solution folder (the one with `Project1.sln`).
+The assembly is called `CherryCollector`. The code is written to show SOLID principles and design patterns (see
+[Design patterns](#design-patterns)), and [BACKLOG.md](BACKLOG.md) holds the plan for what comes next.
 
-Unit tests (physics, hero, levels, snail; no window needed):
+## Controls
 
-    dotnet test
+| Action | Keys |
+|---|---|
+| Move left / right | Left / Right arrow, or A / D |
+| Jump (hold for a higher jump) | Up arrow, W or Space |
+| Pause / resume | Esc or P |
+| Quit from the start menu | Esc |
+| Toggle windowed / fullscreen | F11 or Alt+Enter |
+| Menu buttons | Mouse click |
 
-Capture mode: the game starts windowed at 800x480, plays a scripted demo and
-exits by itself, saving numbered PNG screenshots (menu, level 1, pause, level 2,
-level 3, game over, win):
+Rules in short:
 
-    dotnet run --project Project1\CherryCollector.csproj -- --capture captures
+- Land on an enemy from above to stomp it. You bounce and lose nothing. Touching an enemy from the side or touching
+  a spike costs one life and knocks you back; you are safe for one second afterwards.
+- The door only opens once all cherries of the level are collected.
+- You have 3 lives (1 in hardcore mode, a toggle on the start menu). **Lives carry over between levels**; they are
+  refilled only when a new game starts (from the menu, or with RETRY after game over).
+- Falling out of the world is fatal.
 
-Optional `--script <name>` picks another demo (default and only one: `tour`).
-Exit code 0 means the demo finished; on an exception the exit code is 1 and the
-error is written to `captures\error.txt`. `.\capture.ps1 [outDir]` does the same
-run from PowerShell. Without `--capture` the game starts normally (fullscreen).
+## How to run
+
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the repository root:
+
+    dotnet run --project Project1/Project1
+
+The first build restores the MonoGame content tools (`dotnet tool restore` runs by itself) and builds the content
+pipeline, so it needs an internet connection once. The game starts fullscreen; press F11 for a 1280x720 window.
+
+## How to test
+
+Unit tests (xUnit) cover physics, the hero, levels, snails, settings and screen scaling. They need no window:
+
+    dotnet test Project1/Project1.sln
+
+Continuous integration (`.github/workflows/ci.yml`) builds the solution and runs these tests on every push and pull
+request.
+
+### Capture mode
+
+Capture mode checks the game without playing it. The game starts windowed at 800x480 with a fixed 60 fps step,
+plays a scripted demo (menu, level 1, pause, level 2, level 3, game over, win), saves numbered PNG screenshots and
+exits by itself:
+
+    powershell -File Project1/capture.ps1 captures
+
+or without the script:
+
+    dotnet run --project Project1/Project1/CherryCollector.csproj -- --capture captures
+
+`--script <name>` picks another demo (the default and only one is `tour`). Exit code 0 means the demo finished. On
+an exception the exit code is 1 and the error is written to `captures/error.txt`. Without `--capture` the game
+starts normally.
+
+## Design patterns
+
+| Pattern | Where |
+|---|---|
+| **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state). `IHeroState` with `NormalState` and `DeadState` for the hero. |
+| **Factory** | `LevelObjectFactory` turns a map character into a game object (`#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat). `P` is the hero spawn and creates no object. |
+| **Repository** | `LevelRepository` is the single source of level maps; `Level` only parses what it gets. |
+| **Observer** | `Hero` raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
+| **Strategy** | `IInputReader` with `KeyBoardReader` and `ScriptedInputReader` (capture mode). Game1 also has two reset strategies (`ResetGame`, `RestartLevel`). |
+| **Template Method** | `Enemy` is the abstract base (shared drawing, animation, kill), `Snail` and `Bat` supply their own behaviour. |
+| **Facade / Mediator** | `LevelManager` gives the states one simple API over the level (cherries, doors, spawn point) and implements `IWorldQuery`. |
+| **Dependency Injection** | Game1 builds everything and injects it: the `Hero` gets its input reader, managers and `GameSettings`; snails get an `IWorldQuery` through the factory. |
+| **Component / Manager** | `PhysicsManager`, `CollisionManager` and `AnimationManager` hold one concern each; Hero and enemies delegate to them. |
+| **Composite interfaces** | `IGameObject` combines `ICollidable`, `IUpdatable` and `IDrawable` (interface segregation). |
+
+## Project layout
+
+    Project1/Project1/                the game (CherryCollector.csproj)
+      Core/                           interfaces: IGameObject, ICollidable, IMovable, IWorldQuery ...
+      Entities/                       Hero, Door, Cherry, Spike, Tile, Enemy, Snail, Bat
+      Levels/                         LevelRepository, Level, LevelObjectFactory, LevelManager
+      States/                         game states and hero states
+      Systems/                        physics, collision, animation, UI, input, settings, capture mode
+      Content/                        textures and font (built by the MonoGame content pipeline)
+    Project1/CherryCollector.Tests/   xUnit tests
+    Resources/                        original asset downloads with their license texts
+
+## Credits
+
+The sprites and the font are third-party assets. The license texts are kept in `Resources/`. This is my summary of
+those texts, not legal advice.
+
+- **Hero (`idle`, `walk`, `hurt`, `death`): "Hana Caraka - Base Character [sample]" by Otterisk**
+  ([itch.io](https://otterisk.itch.io/)). The pack's `Read Me.txt` allows use in commercial and non-commercial
+  projects and modifying the art. Credit is not required but appreciated. It asks to be told when the assets are
+  used. It does **not** allow reselling, repackaging or redistributing the asset (even modified), including the
+  assets in game-making tools or code templates, training AI image generators, or use in crypto/NFT/play-to-earn
+  projects. The raw pack is in `Resources/Sprites/`. Because the repository includes the original pack files, check
+  that "redistribute" does not apply before making the repository public.
+- **Snail: "Jitsu - Snail" sprites** (`Resources/Sprites/Snail_Char`). `Credits.txt` says "Free to Use, Free to
+  Edit, Commercial Allowed" with credit to **TheRealFusion**. The file does not name a license or link to the
+  original page, so the exact terms are unclear. Credit is given here as asked.
+- **Font: "Upheaval" by Brian Kent** ([Aenigma Games & Fonts](http://www.aenigmafonts.com/)).
+  `Resources/Sprites/upheaval.txt` says it is freeware for personal and commercial use. The font may not be sold or
+  distributed for profit, or altered, without asking the author. His text file has to stay with the font when it is
+  offered elsewhere. The file is kept in `Resources/Sprites/`.
+- **Bat, cherry, door, spike and tile images:** source unknown, check before release.
+- **Code:** MonoGame (DesktopGL) is used under its own license, see the [MonoGame site](https://monogame.net/).
