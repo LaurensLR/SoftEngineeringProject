@@ -158,6 +158,7 @@ namespace CherryCollector.Entities.World
         /// <summary>Runs gravity, jumping and collision resolution (called by NormalState).</summary>
         public void ApplyPhysics(GameTime gameTime)
         {
+            _physicsManager.WorldWidth = _levelManager.LevelWidth; // the hero may walk to the level's edge, not the screen's
             _physicsManager.Update(this, _levelManager.CurrentLevelObjects, gameTime);
         }
 

@@ -1,4 +1,5 @@
 ﻿using CherryCollector.States.GameStates;
+using Microsoft.Xna.Framework;
 using System;
 
 namespace CherryCollector.Systems.Capture
@@ -29,7 +30,7 @@ namespace CherryCollector.Systems.Capture
 
         private static CaptureScript Tour()
         {
-            var script = new CaptureScript("tour") { EndFrame = 310 };
+            var script = new CaptureScript("tour") { EndFrame = 330 };
 
             // Hero runs right all the time and jumps in bursts (jump held = higher jump)
             script.Input
@@ -49,11 +50,13 @@ namespace CherryCollector.Systems.Capture
                 .Do(150, AdvanceLevel)
                 .Shot(215, "level2")
                 .Do(220, AdvanceLevel)
-                .Shot(285, "level3")
-                .Do(290, game => game.SetGameState(new GameOverState(game.Font)))
-                .Shot(294, "gameover")
-                .Do(300, game => game.SetGameState(new WinState(game.Font)))
-                .Shot(304, "win");
+                .Shot(228, "level3_start")
+                .Do(232, JumpIntoWideLevel)
+                .Shot(300, "level3_scrolled")
+                .Do(310, game => game.SetGameState(new GameOverState(game.Font)))
+                .Shot(314, "gameover")
+                .Do(320, game => game.SetGameState(new WinState(game.Font)))
+                .Shot(324, "win");
         }
 
         // Same steps PlayingState takes when a door is entered
@@ -61,8 +64,16 @@ namespace CherryCollector.Systems.Capture
         {
             game.LevelManager.NextLevel();
             game.Hero.Respawn(game.LevelManager.SpawnPoint);
+            game.FocusCameraOnHero();
             game.UiManager.ShowLevelIntro();
             game.SetGameState(new PlayingState());
+        }
+
+        // Level 3 is 90 columns wide. The scripted hero cannot walk across it in time, so it is
+        // placed halfway; the camera then scrolls (smoothly) from the start of the level to it.
+        private static void JumpIntoWideLevel(Game1 game)
+        {
+            game.Hero.Respawn(new Vector2(900, 380));
         }
     }
 }

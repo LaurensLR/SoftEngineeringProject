@@ -39,7 +39,7 @@ pipeline, so it needs an internet connection once. The game starts fullscreen; p
 
 ## How to test
 
-Unit tests (xUnit) cover physics, the hero, levels, snails, settings and screen scaling. They need no window:
+Unit tests (xUnit) cover physics, the hero, levels and level loading, snails, the camera, settings and screen scaling. They need no window:
 
     dotnet test Project1/Project1.sln
 
@@ -49,7 +49,7 @@ request.
 ### Capture mode
 
 Capture mode checks the game without playing it. The game starts windowed at 800x480 with a fixed 60 fps step,
-plays a scripted demo (menu, level 1, pause, level 2, level 3, game over, win), saves numbered PNG screenshots and
+plays a scripted demo (menu, level 1, pause, level 2, level 3 at the start and scrolled by the camera, game over, win), saves numbered PNG screenshots and
 exits by itself:
 
     powershell -File Project1/capture.ps1 captures
@@ -67,8 +67,9 @@ starts normally.
 | Pattern | Where |
 |---|---|
 | **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state). `IHeroState` with `NormalState` and `DeadState` for the hero. |
-| **Factory** | `LevelObjectFactory` turns a map character into a game object (`#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat). `P` is the hero spawn and creates no object. |
-| **Repository** | `LevelRepository` is the single source of level maps; `Level` only parses what it gets. |
+| **Factory** (with a registry) | `LevelObjectFactory` keeps a `Dictionary<char, Func<Vector2, IWorldQuery, IGameObject>>` and knows no object types itself. `DefaultObjects.Register` (called from Game1) links `#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat to their creators; unknown characters are ignored. `P` is the hero spawn and creates no object. A new object type is one `Register` line. |
+| **Repository** | `ILevelRepository` is the source of level maps; `Level` only parses what it gets. `FileLevelRepository` reads `Content/Levels/levelN.txt` (sorted by number), `InMemoryLevelRepository` is used in the tests. |
+| **Camera** | `Camera2D` follows the hero with a lerp and is clamped to the level size (taken from the map, not from a screen constant). `PlayingState` draws the world with camera matrix * screen scale and the HUD with the screen scale only, so the HUD stays fixed. A level smaller than the screen is centered. |
 | **Observer** | `Hero` raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
 | **Strategy** | `IInputReader` with `KeyBoardReader` and `ScriptedInputReader` (capture mode). Game1 also has two reset strategies (`ResetGame`, `RestartLevel`). |
 | **Template Method** | `Enemy` is the abstract base (shared drawing, animation, kill), `Snail` and `Bat` supply their own behaviour. |
@@ -77,15 +78,27 @@ starts normally.
 | **Component / Manager** | `PhysicsManager`, `CollisionManager` and `AnimationManager` hold one concern each; Hero and enemies delegate to them. |
 | **Composite interfaces** | `IGameObject` combines `ICollidable`, `IUpdatable` and `IDrawable` (interface segregation). |
 
+## Adding a level or an object type
+
+**A level:** add `Project1/Project1/Content/Levels/level4.txt` (the next number). One character is one 16x16 tile;
+the legend is in `Content/Levels/README.md`. Levels are loaded in number order (`level10` comes after `level9`), so no
+code changes. A level can be any size and rows may have different lengths. The camera scrolls when the level is
+bigger than the 800x480 screen. Each level needs one `P` (spawn) and a `D` (door).
+
+**An object type:** add its texture to `LevelTextures`, load it in `Game1.LoadContent`, and add one
+`factory.Register('X', (position, world) => new MyObject(...))` line in `DefaultObjects.Register`. The factory class
+itself stays unchanged.
+
 ## Project layout
 
     Project1/Project1/                the game (CherryCollector.csproj)
       Core/                           interfaces: IGameObject, ICollidable, IMovable, IWorldQuery ...
       Entities/                       Hero, Door, Cherry, Spike, Tile, Enemy, Snail, Bat
-      Levels/                         LevelRepository, Level, LevelObjectFactory, LevelManager
+      Levels/                         ILevelRepository (File/InMemory), Level, LevelObjectFactory, DefaultObjects, LevelManager
       States/                         game states and hero states
-      Systems/                        physics, collision, animation, UI, input, settings, capture mode
+      Systems/                        physics, collision, camera, animation, UI, input, settings, capture mode
       Content/                        textures and font (built by the MonoGame content pipeline)
+      Content/Levels/                 level1.txt, level2.txt ... (plain files, copied to the output) and the map legend
     Project1/CherryCollector.Tests/   xUnit tests
     Resources/                        original asset downloads with their license texts
 

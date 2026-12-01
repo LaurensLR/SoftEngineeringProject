@@ -48,12 +48,11 @@ namespace CherryCollector.Systems
     ///     • MaxFallSpeed: 600 pixels/sec (prevents tunnelling through tiles)
     ///     • JumpCutFactor 0.45, CoyoteTime 0.1 s, JumpBufferTime 0.12 s
     ///     • Knockback: 200 pixels/sec for 0.15 s
-    ///     • MapWidth: 800 pixels (prevents leaving screen)     
+    ///     • WorldWidth: level width in pixels, set by the caller (prevents leaving the level)
     ///     • MaxPenetrationMap: 24 pixels (max overlap correction)  
     /// </summary>
     public class PhysicsManager
     {
-        private const int MapWidth = 800;
         private const float SkinWidth = 0.01f;
         private const float RectTruncationSlop = 1f; // The (int) cast on the hero's rect can hide up to 1 px of overlap on the right side
         private const float MaxPenetrationMap = 24f; // Allow fixing overlap up to 24 pixels (player height is 28)
@@ -79,6 +78,9 @@ namespace CherryCollector.Systems
         private float _jumpBufferTimer;
         private float _knockbackTimer;
         private float _knockbackVx;
+
+        /// <summary>Right edge of the level in pixels; the left edge is x = 0. Defaults to one 800 px screen.</summary>
+        public int WorldWidth { get; set; } = 800;
 
         public Vector2 Velocity { get; set; }
         public bool IsGrounded { get; private set; }
@@ -200,7 +202,7 @@ namespace CherryCollector.Systems
 
             // Boundary Check
             if (futureRect.Left < 0) moveX = Math.Max(moveX, -movable.Position.X);
-            else if (futureRect.Right > MapWidth) moveX = Math.Min(moveX, MapWidth - movable.Position.X - movable.Width);
+            else if (futureRect.Right > WorldWidth) moveX = Math.Min(moveX, WorldWidth - movable.Position.X - movable.Width);
 
             foreach (var obj in worldObjects)
             {

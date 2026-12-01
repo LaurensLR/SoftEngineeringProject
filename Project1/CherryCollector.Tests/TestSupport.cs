@@ -59,11 +59,16 @@ namespace CherryCollector.Tests
             return list;
         }
 
+        /// <summary>The factory of the game with null textures (objects are never drawn in tests).</summary>
+        public static LevelObjectFactory Factory() => DefaultObjects.CreateFactory(new LevelTextures(null, null, null, null, null, null));
+
+        /// <summary>A real LevelManager over the three small test maps (see TestLevels).</summary>
+        public static LevelManager CreateLevelManager() => new LevelManager(Factory(), TestLevels.Repository());
+
         /// <summary>A real LevelManager (null textures) whose level is replaced by the given objects.</summary>
         public static LevelManager EmptyLevel(params IGameObject[] objects)
         {
-            var factory = new LevelObjectFactory(null, null, null, null, null, null);
-            var level = new LevelManager(factory);
+            var level = CreateLevelManager();
             level.CurrentLevelObjects.Clear();
             level.CurrentLevelObjects.AddRange(objects);
             return level;
@@ -76,5 +81,40 @@ namespace CherryCollector.Tests
             hero.Reset(position);
             return hero;
         }
+    }
+}
+
+namespace CherryCollector.Tests
+{
+    /// <summary>Three small maps for the tests, so they do not depend on the real level files.</summary>
+    public static class TestLevels
+    {
+        // One screen wide (50 columns), like the real levels, so hero tests have room to walk
+        public static readonly string[] One =
+        {
+            "......D" + new string('.', 43),
+            "..C" + new string('.', 47),
+            "P..#..^" + new string('.', 43),
+            new string('#', 50),
+        };
+
+        public static readonly string[] Two =
+        {
+            "..........D",
+            "...C.....C.",
+            "P.....S....",
+            "###########",
+        };
+
+        // Rows of different length: the longest (12 columns) decides the width
+        public static readonly string[] Three =
+        {
+            "...........D",
+            "C.B",
+            "P..#",
+            "############",
+        };
+
+        public static InMemoryLevelRepository Repository() => new InMemoryLevelRepository(One, Two, Three);
     }
 }

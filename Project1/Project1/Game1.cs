@@ -62,6 +62,10 @@ namespace CherryCollector
     ///   The game is designed for 800x480 (VirtualWidth x VirtualHeight).     
     ///   ScaleMatrix transforms this to any screen resolution while maintaining     
     ///   aspect ratio and centering the view. All game logic uses virtual coords.  
+    ///   CAMERA:
+    ///   Levels can be wider or higher than the virtual screen. Camera2D scrolls the level
+    ///   (PlayingState draws it with Camera matrix * ViewTransform); the HUD and menus are
+    ///   drawn with ViewTransform only, so they stay fixed on screen.
     /// </summary>
     public class Game1 : Game
     {
@@ -81,6 +85,12 @@ namespace CherryCollector
 
         // SCREEN SCALING - Resolution independence
         public Matrix ScaleMatrix { get; private set; }
+
+        /// <summary>Transform of the frame being drawn (screen scale, or identity in capture mode). Fixed UI uses it as is.</summary>
+        public Matrix ViewTransform { get; private set; } = Matrix.Identity;
+
+        /// <summary>Scrolls the level to follow the hero (virtual screen sized view).</summary>
+        public Camera2D Camera { get; } = new Camera2D(VirtualWidth, VirtualHeight);
         private const int VirtualWidth = 800;
         private const int VirtualHeight = 480;
         private const int WindowedWidth = 1280;
@@ -196,8 +206,8 @@ namespace CherryCollector
             Font = Content.Load<SpriteFont>("font");
 
             // Create factory and managers (FACTORY PATTERN for level objects)
-            var factory = new LevelObjectFactory(tile, spike, cherry, door, snail, bat);
-            LevelManager = new LevelManager(factory);
+            var factory = DefaultObjects.CreateFactory(new LevelTextures(tile, spike, cherry, door, snail, bat));
+            LevelManager = new LevelManager(factory, new FileLevelRepository());
             var collisionManager = new CollisionManager();
             var physicsManager = new PhysicsManager();
 
@@ -207,6 +217,7 @@ namespace CherryCollector
             // Create hero with all dependencies injected
             Hero = new Hero(walk, idle, hurt, death, input, LevelManager, collisionManager, physicsManager, Settings);
             UiManager = new UIManager(Font, Hero, LevelManager);
+            FocusCameraOnHero();
 
             // STATE PATTERN: Start with menu screen
             SetGameState(new StartState(Font));
@@ -229,8 +240,20 @@ namespace CherryCollector
         {
             LevelManager.ResetLevel(true);  // true = go back to level 0
             Hero.Reset(LevelManager.SpawnPoint);
+            FocusCameraOnHero();
             UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
+        }
+
+        /// <summary>
+        /// Gives the camera the size of the current level and puts it on the hero without
+        /// smoothing. Call it after the level or the hero position changed at once
+        /// (new level, restart, respawn).
+        /// </summary>
+        public void FocusCameraOnHero()
+        {
+            Camera.SetLevelSize(LevelManager.LevelWidth, LevelManager.LevelHeight);
+            Camera.Snap(Hero.Bounds.Center.ToVector2());
         }
 
         /// <summary>
@@ -241,6 +264,7 @@ namespace CherryCollector
         {
             LevelManager.ResetLevel(false); // false = stay on current level
             Hero.Reset(LevelManager.SpawnPoint);
+            FocusCameraOnHero();
             UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
         }
@@ -288,6 +312,7 @@ namespace CherryCollector
         private void DrawScene(Matrix transform)
         {
             GraphicsDevice.Clear(Color.Black);
+            ViewTransform = transform;
 
             // Apply scaling matrix for resolution independence
             _spriteBatch.Begin(transformMatrix: transform);

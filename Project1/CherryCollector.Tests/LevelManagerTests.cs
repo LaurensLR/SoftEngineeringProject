@@ -9,8 +9,7 @@ namespace CherryCollector.Tests
     {
         private static LevelManager Create()
         {
-            var factory = new LevelObjectFactory(null, null, null, null, null, null);
-            return new LevelManager(factory);
+            return TestWorld.CreateLevelManager();
         }
 
         private static void Collect(LevelManager level, int count)
@@ -25,7 +24,7 @@ namespace CherryCollector.Tests
             var level = Create();
 
             Assert.Equal(1, level.CurrentLevelNumber);
-            Assert.Equal(LevelRepository.GetLevels().Count, level.LevelCount);
+            Assert.Equal(TestLevels.Repository().GetLevels().Count, level.LevelCount);
             Assert.True(level.HasMoreLevels());
         }
 
@@ -163,7 +162,7 @@ namespace CherryCollector.Tests
         [Fact]
         public void EveryLevel_HasExactlyOneSpawnTile_AndSpawnPointIsItsPosition()
         {
-            var maps = LevelRepository.GetLevels();
+            var maps = TestLevels.Repository().GetLevels();
             var level = Create();
 
             for (int index = 0; index < maps.Count; index++)
@@ -182,9 +181,7 @@ namespace CherryCollector.Tests
         [Fact]
         public void SpawnTile_CreatesNoObject()
         {
-            var factory = new LevelObjectFactory(null, null, null, null, null, null);
-
-            Assert.Null(factory.CreateObject(Level.SpawnChar, Vector2.Zero, 16, null));
+            Assert.Null(TestWorld.Factory().CreateObject(Level.SpawnChar, Vector2.Zero, null));
         }
 
         [Fact]

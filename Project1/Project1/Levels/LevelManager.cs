@@ -60,10 +60,10 @@ namespace CherryCollector.Levels
         // The list of all active objects in the current level
         public List<IGameObject> CurrentLevelObjects => _levelData.LevelObjects;
 
-        public LevelManager(LevelObjectFactory factory)
+        public LevelManager(LevelObjectFactory factory, ILevelRepository repository)
         {
             _factory = factory;
-            _levelData = new Level(_factory, this);
+            _levelData = new Level(_factory, this, repository);
             CountCherries();
         }
 
@@ -76,6 +76,10 @@ namespace CherryCollector.Levels
         public int CurrentLevelNumber => _currentLevelIndex + 1;
         public int LevelCount => _levelData.LevelCount;
         public int CherriesTotal => _cherriesTotal;
+
+        /// <summary>Size of the current level in pixels, taken from its map (camera and physics bounds).</summary>
+        public int LevelWidth => _levelData.Width;
+        public int LevelHeight => _levelData.Height;
         public int CherriesCollected => _cherriesTotal - CurrentLevelObjects.OfType<Cherry>().Count(c => !c.IsCollected);
 
         private void CountCherries()

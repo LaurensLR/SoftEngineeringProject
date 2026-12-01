@@ -72,6 +72,7 @@ namespace CherryCollector.States.GameStates
             game.LevelManager.Update(gameTime);  // Enemies, collectibles
             game.Hero.Update(gameTime);          // Player physics, state
             game.UiManager.Update(gameTime);       // HUD messages
+            game.Camera.Follow(game.Hero.Bounds.Center.ToVector2(), (float)gameTime.ElapsedGameTime.TotalSeconds);
 
             // DEATH CHECK: Wait for death animation to finish before transitioning
             if (game.Hero.Lives <= 0)
@@ -91,6 +92,7 @@ namespace CherryCollector.States.GameStates
                     // Progress to next level
                     game.LevelManager.NextLevel();
                     game.Hero.Respawn(game.LevelManager.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
+                    game.FocusCameraOnHero();                        // new level size, camera starts on the hero
                     game.UiManager.ShowLevelIntro();
                 }
                 else
@@ -107,12 +109,19 @@ namespace CherryCollector.States.GameStates
         }
 
         /// <summary>
-        /// Renders all gameplay elements: level, hero, and HUD.
+        /// Renders all gameplay elements: level and hero scrolled by the camera, then the fixed HUD.
         /// </summary>
         public void Draw(Game1 game, SpriteBatch spriteBatch)
         {
+            // Game1 has already begun the batch with ViewTransform. Restart it with the
+            // camera for the world, then back to ViewTransform so the HUD does not scroll.
+            spriteBatch.End();
+            spriteBatch.Begin(transformMatrix: game.Camera.GetMatrix() * game.ViewTransform);
             game.LevelManager.Draw(spriteBatch);  // Tiles, enemies, items
             game.Hero.Draw(spriteBatch);        // Player character
+            spriteBatch.End();
+
+            spriteBatch.Begin(transformMatrix: game.ViewTransform);
             game.UiManager.Draw(spriteBatch);      // Lives counter, messages
         }
     }

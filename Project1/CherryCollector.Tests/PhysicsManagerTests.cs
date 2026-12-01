@@ -219,6 +219,19 @@ namespace CherryCollector.Tests
         }
 
         [Fact]
+        public void LevelEdge_UsesTheWorldWidth_NotTheScreenWidth()
+        {
+            _world.AddRange(TestWorld.Floor(800, 1600));
+            _physics.WorldWidth = 1200;
+            _body.Position = new Vector2(900, TestWorld.StandingY);
+            _input.Set(1, false);
+
+            Step(300);
+
+            Assert.InRange(_body.Position.X + _body.Width, 1199f, 1200.01f);
+        }
+
+        [Fact]
         public void WallOnTheLeft_BlocksHorizontalMovement()
         {
             _world.AddRange(Wall(50));
