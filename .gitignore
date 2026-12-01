@@ -1,1 +1,10 @@
-.vs
+# Visual Studio
+.vs/
+*.user
+
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Capture-mode screenshots
+captures/
