@@ -1,4 +1,5 @@
 using CherryCollector.Core;
+using CherryCollector.Entities.Base;
 using CherryCollector.Entities.Enemies;
 using CherryCollector.Entities.World;
 using Microsoft.Xna.Framework;
@@ -52,6 +53,7 @@ namespace CherryCollector.Levels
         private readonly LevelObjectFactory _factory;
         private readonly Level _levelData;
         private int _currentLevelIndex = 0;
+        private int _cherriesTotal; // cherries are removed once collected, so remember the starting count
 
         // The list of all active objects in the current level
         public List<IGameObject> CurrentLevelObjects => _levelData.LevelObjects;
@@ -60,11 +62,23 @@ namespace CherryCollector.Levels
         {
             _factory = factory;
             _levelData = new Level(_factory);
+            CountCherries();
         }
 
         public bool AllCherriesCollected()
         {
             return !CurrentLevelObjects.OfType<Cherry>().Any(c => !c.IsCollected);
+        }
+
+        // HUD queries (read-only facade over level state)
+        public int CurrentLevelNumber => _currentLevelIndex + 1;
+        public int LevelCount => _levelData.LevelCount;
+        public int CherriesTotal => _cherriesTotal;
+        public int CherriesCollected => _cherriesTotal - CurrentLevelObjects.OfType<Cherry>().Count(c => !c.IsCollected);
+
+        private void CountCherries()
+        {
+            _cherriesTotal = CurrentLevelObjects.OfType<Cherry>().Count();
         }
 
 
@@ -89,6 +103,7 @@ namespace CherryCollector.Levels
             }
 
             _levelData.LoadLevel(_currentLevelIndex);
+            CountCherries();
         }
 
 
@@ -101,6 +116,7 @@ namespace CherryCollector.Levels
         {
             _currentLevelIndex++;
             _levelData.LoadLevel(_currentLevelIndex);
+            CountCherries();
         }
 
         public void Update(GameTime gameTime)
@@ -114,7 +130,7 @@ namespace CherryCollector.Levels
                 else obj.Update(gameTime);
             }
 
-            _levelData.LevelObjects.RemoveAll(o => o is Cherry c && c.IsCollected);
+            _levelData.LevelObjects.RemoveAll(o => (o is Cherry c && c.IsCollected) || (o is Enemy e && e.IsDead));
         }
 
         public void Draw(SpriteBatch spriteBatch)

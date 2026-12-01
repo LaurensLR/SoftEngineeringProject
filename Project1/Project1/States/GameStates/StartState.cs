@@ -1,6 +1,7 @@
 ﻿using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.States.GameStates
 {
@@ -40,6 +41,7 @@ namespace CherryCollector.States.GameStates
 
         // DEBOUNCE - Prevents accidental clicks during state transitions
         private float _inputDelay = 0.5f;
+        private bool _escWasDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
 
         /// <summary>
         /// Creates the menu state with all UI buttons.
@@ -50,7 +52,7 @@ namespace CherryCollector.States.GameStates
 
             // Create buttons at specific screen positions (800x480 virtual coordinates)
             _startButton = new Button(new Rectangle(325, 220, 150, 40), "START", font, Color.White);
-            _hardcoreButton = new Button(new Rectangle(300, 280, 200, 40), "HARDCORE: OFF", font, Color.White);
+            _hardcoreButton = new Button(new Rectangle(290, 280, 220, 40), "HARDCORE: OFF", font, Color.White);
             _quitButton = new Button(new Rectangle(325, 340, 150, 40), "QUIT", font, Color.White);
         }
 
@@ -59,6 +61,16 @@ namespace CherryCollector.States.GameStates
         /// </summary>
         public void Update(Game1 game, GameTime gameTime)
         {
+            // ESC on the main menu quits (edge detected, so a held key from a previous screen is ignored)
+            bool escDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
+            bool escPressed = escDown && !_escWasDown;
+            _escWasDown = escDown;
+            if (escPressed)
+            {
+                game.Exit();
+                return;
+            }
+
             // DEBOUNCE: Wait before accepting input
             if (_inputDelay > 0)
             {
@@ -96,9 +108,15 @@ namespace CherryCollector.States.GameStates
         {
             // Draw centered title
             string title = "Cherry dungeons";
-            Vector2 titleSize = _font.MeasureString(title);
-            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 100);
-            spriteBatch.DrawString(_font, title, titlePosition, Color.Red);
+            const float titleScale = 2f;
+            Vector2 titleSize = _font.MeasureString(title) * titleScale;
+            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 90);
+            spriteBatch.DrawString(_font, title, titlePosition, Color.Red, 0f, Vector2.Zero, titleScale, SpriteEffects.None, 0f);
+
+            // Controls hint at the bottom
+            string hint = "ARROWS/WASD MOVE - UP/W/SPACE JUMP - ESC PAUSE";
+            Vector2 hintSize = _font.MeasureString(hint);
+            spriteBatch.DrawString(_font, hint, new Vector2(400 - hintSize.X / 2, 440), Color.LightGray);
 
             // Draw all buttons
             _startButton.Draw(spriteBatch);

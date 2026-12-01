@@ -10,6 +10,13 @@ namespace CherryCollector.Systems
     ///   PURPOSE:    
     ///   Centralized physics system that handles gravity, velocity, jumping, and    
     ///   collision resolution for movable entities (Hero). 
+    ///   JUMP FEEL:
+    ///     • A jump needs a fresh press (holding the key never bunny-hops)
+    ///     • Coyote time: a jump still works shortly after leaving a ledge
+    ///     • Jump buffer: a press shortly before landing jumps on landing
+    ///     • Variable height: releasing the key early cuts the rise
+    ///     • Knockback: a short horizontal push that ignores input (walls still stop it)
+    ///     • Bodies land flush on the tile top, so IsGrounded stays true while standing
     ///   DESIGN PATTERNS APPLIED:    
     ///   [COMPONENT PATTERN / MANAGER PATTERN]       
     ///   PhysicsManager encapsulates all physics logic in one place.     
@@ -37,6 +44,10 @@ namespace CherryCollector.Systems
     ///     • Gravity: 1500 pixels/sec² (downward acceleration)   
     ///     • JumpStrength: -450 pixels/sec (initial upward velocity)    
     ///     • BounceStrength: -350 pixels/sec (damage bounce)     
+    ///     • StompBounceStrength: -300 pixels/sec (bounce after stomping an enemy)
+    ///     • MaxFallSpeed: 600 pixels/sec (prevents tunnelling through tiles)
+    ///     • JumpCutFactor 0.45, CoyoteTime 0.1 s, JumpBufferTime 0.12 s
+    ///     • Knockback: 200 pixels/sec for 0.15 s
     ///     • MapWidth: 800 pixels (prevents leaving screen)     
     ///     • MaxPenetrationMap: 24 pixels (max overlap correction)  
     /// </summary>
@@ -44,25 +55,33 @@ namespace CherryCollector.Systems
     {
         private const int MapWidth = 800;
         private const float SkinWidth = 0.01f;
+        private const float RectTruncationSlop = 1f; // The (int) cast on the hero's rect can hide up to 1 px of overlap on the right side
         private const float MaxPenetrationMap = 24f; // Allow fixing overlap up to 24 pixels (player height is 28)
 
         // Physics constants
         private float _gravity = 1500f;
         private float _jumpStrength = -450f;
         private float _bounceStrength = -350f;
+        private float _stompBounceStrength = -300f;
 
+        // Jump feel constants
+        private const float MaxFallSpeed = 600f;     // Cap to avoid tunnelling through blocks
+        private const float JumpCutFactor = 0.45f;   // Upward speed kept when jump is released early
+        private const float CoyoteTime = 0.1f;       // Grace period to jump after leaving a ledge
+        private const float JumpBufferTime = 0.12f;  // Grace period for a jump pressed before landing
+        private const float KnockbackTime = 0.15f;   // Input is ignored while knocked back
+        private const float KnockbackSpeed = 200f;
+
+        // Jump feel state
+        private bool _wasJumpHeld;
+        private bool _jumpRising;   // True only for a real jump, so bounces are never cut short
+        private float _coyoteTimer;
+        private float _jumpBufferTimer;
+        private float _knockbackTimer;
+        private float _knockbackVx;
 
         public Vector2 Velocity { get; set; }
         public bool IsGrounded { get; private set; }
-
-        public void Jump()
-        {
-            if (IsGrounded)
-            {
-                Velocity = new Vector2(Velocity.X, _jumpStrength);
-                IsGrounded = false;
-            }
-        }
 
         public void CancelJump()
         {
@@ -74,12 +93,39 @@ namespace CherryCollector.Systems
         {
             Velocity = new Vector2(Velocity.X, _bounceStrength);
             IsGrounded = false;
+            _jumpRising = false;
+            _coyoteTimer = 0; // a bounce can't be turned into a full jump
+        }
+
+        /// <summary>Smaller upward bounce used after stomping an enemy.</summary>
+        public void ApplyStompBounce()
+        {
+            Velocity = new Vector2(Velocity.X, _stompBounceStrength);
+            IsGrounded = false;
+            _jumpRising = false;
+            _coyoteTimer = 0;
+        }
+
+        /// <summary>
+        /// Pushes the entity horizontally for a short time, ignoring input.
+        /// The push still goes through collision resolution, so walls stop it.
+        /// </summary>
+        /// <param name="direction">-1 = left, 1 = right</param>
+        public void ApplyKnockback(float direction)
+        {
+            _knockbackVx = Math.Sign(direction) * KnockbackSpeed;
+            _knockbackTimer = KnockbackTime;
         }
 
         public void Reset()
         {
             Velocity = Vector2.Zero;
             IsGrounded = false;
+            _wasJumpHeld = false;
+            _jumpRising = false;
+            _coyoteTimer = 0;
+            _jumpBufferTimer = 0;
+            _knockbackTimer = 0;
         }
 
 
@@ -87,17 +133,45 @@ namespace CherryCollector.Systems
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-            // 1. Calculate desired velocity
-            // Gravity
-            float newVy = Velocity.Y + _gravity * dt;
-
-            // Input (Horizontal Movement)
             Vector2 input = entity.InputReader.ReadInput();
-            float newVx = input.X * entity.Speed.X;
+
+            // 1. Jump handling: a jump needs a fresh press (no auto bunny-hop)
+            bool jumpHeld = input.Y > 0;
+            bool jumpPressed = jumpHeld && !_wasJumpHeld;
+            _wasJumpHeld = jumpHeld;
+
+            _coyoteTimer = IsGrounded ? CoyoteTime : Math.Max(0, _coyoteTimer - dt);
+            _jumpBufferTimer = jumpPressed ? JumpBufferTime : Math.Max(0, _jumpBufferTimer - dt);
+            _knockbackTimer = Math.Max(0, _knockbackTimer - dt);
+
+            float newVy = Velocity.Y;
+
+            if (_jumpBufferTimer > 0 && _coyoteTimer > 0)
+            {
+                newVy = _jumpStrength;
+                _jumpBufferTimer = 0;
+                _coyoteTimer = 0;
+                _jumpRising = true;
+                IsGrounded = false;
+            }
+            else if (_jumpRising && !jumpHeld && newVy < 0)
+            {
+                // Variable jump height: released early, cut the rise
+                newVy *= JumpCutFactor;
+                _jumpRising = false;
+            }
+
+            if (newVy >= 0) _jumpRising = false;
+
+            // 2. Gravity with fall speed cap
+            newVy = Math.Min(newVy + _gravity * dt, MaxFallSpeed);
+
+            // 3. Horizontal movement (knockback overrides input)
+            float newVx = _knockbackTimer > 0 ? _knockbackVx : input.X * entity.Speed.X;
 
             Velocity = new Vector2(newVx, newVy);
 
-            // 2. Apply Movement with Collision Resolution
+            // 4. Apply Movement with Collision Resolution
             Move(entity, Velocity * dt, worldObjects);
         }
 
@@ -137,7 +211,7 @@ namespace CherryCollector.Systems
                 if (desiredMoveX > 0) // Right
                 {
                     float distance = obj.Bounds.Left - (movable.Position.X + movable.Width);
-                    if (distance >= -SkinWidth) moveX = Math.Min(moveX, distance);
+                    if (distance >= -RectTruncationSlop) moveX = Math.Min(moveX, distance);
                 }
                 else // Left
                 {
@@ -153,9 +227,13 @@ namespace CherryCollector.Systems
             float moveY = desiredMoveY;
             IsGrounded = false; // Assume air until proven grounded
 
+            // Tile edges are whole pixels: rounding toward the move direction detects contact
+            // exactly, so a falling body lands flush on the tile top (no 0.4 px float jitter
+            // that made IsGrounded flip every other frame while standing still).
+            float futureY = movable.Position.Y + desiredMoveY;
             Rectangle futureRect = new Rectangle(
                 (int)movable.Position.X,
-                (int)(movable.Position.Y + desiredMoveY),
+                desiredMoveY > 0 ? (int)Math.Ceiling(futureY) : (int)Math.Floor(futureY),
                 movable.Width,
                 movable.Height
             );

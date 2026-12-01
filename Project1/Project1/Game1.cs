@@ -1,11 +1,12 @@
-﻿using CherryCollector.Entities.World;
+﻿using System;
+using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.States.GameStates;
 using CherryCollector.Systems;
+using CherryCollector.Systems.Capture;
 using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector
 {
@@ -24,7 +25,8 @@ namespace CherryCollector
     ///   [STATE PATTERN] 
     ///   The game uses IGameState to manage different screens:     
     ///   - StartState    → Main menu        
-    ///     - PlayingState  → Active gameplay       
+    ///     - PlayingState  → Active gameplay
+    ///     - PauseState    → Pause menu over the frozen game
     ///     - GameOverState → Death screen           
     ///    - WinState    → Victory screen 
     ///   The current state is stored in _currentState, and Update()/Draw() simply   
@@ -82,15 +84,40 @@ namespace CherryCollector
         private CollisionManager _collisionManager;
         private PhysicsManager _physicsManager;
 
+        // CAPTURE MODE - null in a normal run; the game itself never checks what it does
+        private readonly CaptureDirector _capture;
+
         /// <summary>
         /// Constructor: Configures graphics settings before the game starts.
         /// </summary>
-        public Game1()
+        public Game1() : this(null)
+        {
+        }
+
+        /// <param name="capture">
+        /// Capture mode settings (--capture on the command line), or null for a normal game.
+        /// Capture mode runs windowed at 800x480 with a fixed 60 fps step and scripted input.
+        /// </param>
+        public Game1(CaptureOptions capture)
         {
             _graphics = new GraphicsDeviceManager(this);
             Content.RootDirectory = "Content";
-            IsMouseVisible = true;
             Window.Title = "Cherry dungeons";
+
+            if (capture != null)
+            {
+                _capture = new CaptureDirector(capture);
+                IsMouseVisible = false;
+                IsFixedTimeStep = true;
+                TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
+                _graphics.PreferredBackBufferWidth = VirtualWidth;
+                _graphics.PreferredBackBufferHeight = VirtualHeight;
+                _graphics.IsFullScreen = false;
+                _graphics.ApplyChanges();
+                return;
+            }
+
+            IsMouseVisible = true;
             _graphics.PreferredBackBufferWidth = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width;
             _graphics.PreferredBackBufferHeight = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height;
             _graphics.IsFullScreen = true;
@@ -146,15 +173,15 @@ namespace CherryCollector
             _collisionManager = new CollisionManager();
             _physicsManager = new PhysicsManager();
 
-            // Create input strategy (STRATEGY PATTERN - could swap for GamePadReader)
-            IInputReader input = new KeyBoardReader();
+            // Create input strategy (STRATEGY PATTERN - keyboard, or the script in capture mode)
+            IInputReader input = _capture != null ? _capture.Input : new KeyBoardReader();
 
             // Create hero with all dependencies injected
             Hero = new Hero(walk, idle, hurt, death, input, LevelManager, _collisionManager, _physicsManager)
             {
                 Position = new Vector2(0, 450)
             };
-            UiManager = new UIManager(Font, Hero);
+            UiManager = new UIManager(Font, Hero, LevelManager);
 
             // STATE PATTERN: Start with menu screen
             SetGameState(new StartState(Font));
@@ -177,6 +204,7 @@ namespace CherryCollector
         {
             LevelManager.ResetLevel(true);  // true = go back to level 0
             Hero.Reset(new Vector2(0, 450));
+            UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
         }
 
@@ -188,6 +216,7 @@ namespace CherryCollector
         {
             LevelManager.ResetLevel(false); // false = stay on current level
             Hero.Reset(new Vector2(0, 450));
+            UiManager.ShowLevelIntro();
             SetGameState(new PlayingState());
         }
 
@@ -197,11 +226,14 @@ namespace CherryCollector
         /// </summary>
         protected override void Update(GameTime gameTime)
         {
-            if (Keyboard.GetState().IsKeyDown(Keys.Escape)) Exit();
-
-            // STATE PATTERN: Delegate update to current state
-            // Game1 doesn't know or care WHAT the state is doing
-            _currentState.Update(this, gameTime);
+            // Capture mode: one Update per Draw, so every screenshot shows its own frame
+            if (_capture == null || _capture.BeginFrame(this))
+            {
+                // Esc is handled per state (pause in PlayingState, quit in StartState)
+                // STATE PATTERN: Delegate update to current state
+                // Game1 doesn't know or care WHAT the state is doing
+                _currentState.Update(this, gameTime);
+            }
 
             base.Update(gameTime);
         }
@@ -212,16 +244,26 @@ namespace CherryCollector
         /// </summary>
         protected override void Draw(GameTime gameTime)
         {
+            if (_capture != null)
+                _capture.Draw(this, DrawScene);
+            else
+                DrawScene(ScaleMatrix);
+
+            base.Draw(gameTime);
+        }
+
+        /// <summary>Draws the current state with the given transform (screen scale, or identity for capture).</summary>
+        private void DrawScene(Matrix transform)
+        {
             GraphicsDevice.Clear(Color.Black);
 
             // Apply scaling matrix for resolution independence
-            _spriteBatch.Begin(transformMatrix: ScaleMatrix);
+            _spriteBatch.Begin(transformMatrix: transform);
 
             // STATE PATTERN: Delegate drawing to current state
             _currentState.Draw(this, _spriteBatch);
 
             _spriteBatch.End();
-            base.Draw(gameTime);
         }
     }
 }

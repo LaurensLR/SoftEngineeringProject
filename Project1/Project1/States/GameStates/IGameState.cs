@@ -37,7 +37,7 @@ namespace CherryCollector.States.GameStates
     ///   [D] Dependency Inversion Principle (DIP):   
     /// - Game1 depends on IGameState abstraction, not concrete states    
     ///       - States receive Game1 to access needed dependencies      
-    ///   IMPLEMENTED BY: StartState, PlayingState, GameOverState, WinState     
+    ///   IMPLEMENTED BY: StartState, PlayingState, PauseState, GameOverState, WinState
     /// </summary>
     public interface IGameState
     {

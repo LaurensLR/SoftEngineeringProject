@@ -39,6 +39,8 @@ namespace CherryCollector.Entities.Base
         public abstract Rectangle Bounds { get; }
         public CollisionType CollisionType => CollisionType.Enemy;
 
+        public bool IsDead { get; private set; }
+
         protected Texture2D Texture;
 
 
@@ -52,8 +54,16 @@ namespace CherryCollector.Entities.Base
 
         public abstract void Update(GameTime gameTime);
 
+        /// <summary>Marks the enemy dead (e.g. stomped). LevelManager removes dead enemies.</summary>
+        public void Kill()
+        {
+            IsDead = true;
+        }
+
         public virtual void Draw(SpriteBatch spriteBatch)
         {
+            if (IsDead) return;
+
             // DESIGN PATTERN - Null Object Check:
             // Only draw if the animation components are correctly initialized.
             if (AnimationManager?.CurrentAnimation?.CurrentFrame != null)

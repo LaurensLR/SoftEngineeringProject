@@ -12,7 +12,8 @@ namespace CherryCollector.States.GameStates
     ///   cherries, avoids hazards, and tries to reach the door to complete levels.  
     ///   STATE TRANSITIONS:
     ///     PlayingState → [Hero dies]     → GameOverState    
-    ///     PlayingState → [Level complete]  → Stay (next level) OR WinState   
+    ///     PlayingState → [Level complete]  → Stay (next level) OR WinState
+    ///     PlayingState → [Esc / P]         → PauseState (resumes this same instance)
     ///   DESIGN PATTERNS APPLIED:      
     ///   [STATE PATTERN - Concrete State]        
     ///   This state encapsulates ALL gameplay logic. Game1 doesn't know about
@@ -40,11 +41,33 @@ namespace CherryCollector.States.GameStates
         /// </summary>
         public PlayingState() { }
 
+        // EDGE DETECTION - pause toggles on key press, not while held
+        private bool _pauseWasDown = PauseState.IsPauseKeyDown();
+
+        /// <summary>
+        /// Called by PauseState when returning here, so a still-held Esc/P
+        /// does not immediately re-open the pause menu.
+        /// </summary>
+        public void SyncInput()
+        {
+            _pauseWasDown = PauseState.IsPauseKeyDown();
+        }
+
         /// <summary>
         /// Main gameplay update loop. Coordinates all game systems.
         /// </summary>
         public void Update(Game1 game, GameTime gameTime)
         {
+            // PAUSE: open on key press edge; the same instance is resumed later
+            bool pauseDown = PauseState.IsPauseKeyDown();
+            bool pausePressed = pauseDown && !_pauseWasDown;
+            _pauseWasDown = pauseDown;
+            if (pausePressed)
+            {
+                game.SetGameState(new PauseState(game.Font, this));
+                return;
+            }
+
             // Update all game systems
             game.LevelManager.Update(gameTime);  // Enemies, collectibles
             game.Hero.Update(gameTime);          // Player physics, state
@@ -67,7 +90,8 @@ namespace CherryCollector.States.GameStates
                 {
                     // Progress to next level
                     game.LevelManager.NextLevel();
-                    game.Hero.ResetHero(new Vector2(0, 450));
+                    game.Hero.Reset(new Vector2(0, 450)); // also clears hurt cooldown, knockback and animation
+                    game.UiManager.ShowLevelIntro();
                 }
                 else
                 {

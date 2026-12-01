@@ -1,0 +1,71 @@
+﻿using CherryCollector.States.GameStates;
+using Microsoft.Xna.Framework;
+using System;
+
+namespace CherryCollector.Systems.Capture
+{
+    /// <summary>
+    ///   CaptureScripts CLASS - THE AVAILABLE DEMOS
+    ///   PURPOSE:
+    ///   Creates a CaptureScript by name. "tour" visits every screen of the game:
+    ///   menu, level 1 (intro + run), pause, level 2, level 3, game over and win.
+    ///   DESIGN PATTERNS APPLIED:
+    ///   [FACTORY METHOD] Create(name) hides how a script is built.
+    ///   SOLID PRINCIPLES APPLIED:
+    ///   [O] Adding a demo means adding one case and one method.
+    ///   [S] Only knows WHAT to show; CaptureDirector knows HOW to run and save it.
+    ///   The scripts switch states directly through Game1; the states themselves
+    ///   know nothing about capture mode.
+    /// </summary>
+    public static class CaptureScripts
+    {
+        private static readonly Vector2 Spawn = new Vector2(0, 450);
+
+        public static CaptureScript Create(string name)
+        {
+            return name switch
+            {
+                "tour" => Tour(),
+                _ => throw new ArgumentException($"Unknown capture script '{name}'. Available: tour"),
+            };
+        }
+
+        private static CaptureScript Tour()
+        {
+            var script = new CaptureScript("tour") { EndFrame = 310 };
+
+            // Hero runs right all the time and jumps in bursts (jump held = higher jump)
+            script.Input
+                .At(16, 1)
+                .At(30, 1, true).At(64, 1)
+                .At(95, 1, true).At(125, 1)
+                .At(160, 1, true).At(190, 1)
+                .At(230, 1, true).At(260, 1);
+
+            return script
+                .Shot(3, "menu")
+                .Do(10, game => game.ResetGame())
+                .Shot(16, "level1_start")
+                .Shot(135, "level1_run")
+                .Do(140, game => game.SetGameState(new PauseState(game.Font, new PlayingState())))
+                .Shot(146, "pause")
+                .Do(150, AdvanceLevel)
+                .Shot(215, "level2")
+                .Do(220, AdvanceLevel)
+                .Shot(285, "level3")
+                .Do(290, game => game.SetGameState(new GameOverState(game.Font)))
+                .Shot(294, "gameover")
+                .Do(300, game => game.SetGameState(new WinState(game.Font)))
+                .Shot(304, "win");
+        }
+
+        // Same steps PlayingState takes when a door is entered
+        private static void AdvanceLevel(Game1 game)
+        {
+            game.LevelManager.NextLevel();
+            game.Hero.Reset(Spawn);
+            game.UiManager.ShowLevelIntro();
+            game.SetGameState(new PlayingState());
+        }
+    }
+}

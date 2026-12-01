@@ -59,6 +59,11 @@ namespace CherryCollector.States.GameStates
         public void Draw(Game1 game, SpriteBatch spriteBatch)
         {
             spriteBatch.DrawString(_font, "YOU WIN!", new Vector2(355, 150), Color.Gold);
+
+            string summary = $"ALL {game.LevelManager.LevelCount} LEVELS CLEARED";
+            Vector2 summarySize = _font.MeasureString(summary);
+            spriteBatch.DrawString(_font, summary, new Vector2(400 - summarySize.X / 2, 185), Color.White);
+
             _menuButton.Draw(spriteBatch);
             _quitButton.Draw(spriteBatch);
         }

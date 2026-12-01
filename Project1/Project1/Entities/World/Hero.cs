@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.Entities.Base;
 using CherryCollector.Levels;
 using CherryCollector.States.HeroStates;
 using CherryCollector.Systems;
@@ -14,7 +15,13 @@ namespace CherryCollector.Entities.World
     ///         Hero CLASS - PLAYER CHARACTER       
     ///   PURPOSE:   
     ///   The main player-controlled character. Handles input, movement, collisions, 
-    ///   animations, damage, and death. The Hero is the central entity of gameplay. 
+    ///   animations, damage, and death. The Hero is the central entity of gameplay.
+    ///   COMBAT RULES:
+    ///     • Landing on an enemy from above (falling, feet at its top) stomps it:
+    ///       the enemy dies, the hero bounces and loses no life
+    ///     • Any other enemy or spike contact costs a life, starts a 1 s hurt
+    ///       cooldown and knocks the hero away from the hazard's center
+    ///     • Reset() is used for every (re)spawn: new game, restart and next level
     ///   COMPONENT DEPENDENCIES:    
     ///     • PhysicsManager: Handles gravity, velocity, collision resolution  
     ///     • AnimationManager: Manages sprite animations (idle, walk, hurt, death)  
@@ -100,6 +107,8 @@ namespace CherryCollector.Entities.World
             }
         }
         private float _hurtTimer;
+        private float _previousBottom;
+        private const float StompTolerance = 6f;
         private const float HurtCooldown = 1.0f;
 
 
@@ -131,6 +140,7 @@ namespace CherryCollector.Entities.World
 
         public void Update(GameTime gameTime)
         {
+            _previousBottom = Position.Y + Height;
             _currentState.Update(this, gameTime);
 
 
@@ -139,13 +149,31 @@ namespace CherryCollector.Entities.World
             if (_hurtTimer > 0)
                 _hurtTimer -= (float)gameTime.ElapsedGameTime.TotalSeconds;
 
+            // Falling out of the world is fatal: lives go to 0 so PlayingState shows game over
             if (Position.Y > 2000 && !(_currentState is DeadState))
+            {
+                Lives = 0;
                 SetState(new DeadState());
+            }
         }
 
         public void OnCollision(IGameObject other)
         {
-            if (_currentState is DeadState || _hurtTimer > 0) return;
+            if (_currentState is DeadState) return;
+
+            if (other is Enemy enemy)
+            {
+                if (enemy.IsDead) return;
+
+                if (IsStomping(enemy))
+                {
+                    enemy.Kill();
+                    PhysicsManager.ApplyStompBounce();
+                    return;
+                }
+            }
+
+            if (_hurtTimer > 0) return;
 
             if (other.CollisionType == CollisionType.Spike || other.CollisionType == CollisionType.Enemy)
             {
@@ -169,14 +197,6 @@ namespace CherryCollector.Entities.World
             SetState(new NormalState());
         }
 
-        // Helper for level transitions
-        public void ResetHero(Vector2 newPos)
-        {
-            Lives = MaxLives;
-            Position = newPos;
-            PhysicsManager.Reset();
-        }
-
         private void TakeDamage(IGameObject spike)
         {
             Lives--;
@@ -190,15 +210,21 @@ namespace CherryCollector.Entities.World
             }
         }
 
+        // Hero is falling and was at/above the enemy's top last frame (within a few px)
+        private bool IsStomping(Enemy enemy)
+        {
+            return PhysicsManager.Velocity.Y > 0 && _previousBottom <= enemy.Bounds.Top + StompTolerance;
+        }
+
         private void Bounce(IGameObject hazard)
         {
             // Delegate bounce physics to the manager
             PhysicsManager.ApplyBounce();
 
-            // Minimal horizontal nudge
-            float bounceAmount = 2f;
-            float pushDir = AnimationManager.FacingLeft ? bounceAmount : -bounceAmount;
-            Position = new Vector2(Position.X + pushDir, Position.Y - 2);
+            // Push away from the hazard's center; the manager applies it through collision resolution
+            float heroCenter = Bounds.Center.X;
+            float hazardCenter = hazard.Bounds.Center.X;
+            PhysicsManager.ApplyKnockback(heroCenter >= hazardCenter ? 1 : -1);
         }
 
         public void Draw(SpriteBatch spriteBatch)
