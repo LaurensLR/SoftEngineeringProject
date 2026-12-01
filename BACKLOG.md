@@ -1,0 +1,123 @@
+# Cherry dungeons: backlog
+
+The plan for what comes after `feature/game-polish` (PR #1). Items are grouped into sprints, and each sprint can ship on its own. Within a sprint, work top to bottom.
+
+- **Priority:** P0 = broken or blocks other work, P1 = clearly worth it, P2 = nice, P3 = only if time is left
+- **Size:** S = under an hour, M = an afternoon, L = a day or more
+- **Course fit:** the item also makes the SOLID / design-pattern story stronger for the Software Engineering grade
+
+Every item is done when `dotnet build` is clean, `dotnet test` is green, and the capture tour (`--capture`) shows the change.
+
+---
+
+## Sprint 1: Fixes and cleanup (P0/P1)
+
+The goal is a codebase with no known bugs and no messy files.
+
+| ID | Item | Why | Done when | Pri | Size |
+|---|---|---|---|---|---|
+| F1 | **Double stomp hurts.** Landing on two overlapping enemies in one frame kills the first one. The bounce then sets `Velocity.Y < 0`, so the second one counts as a side hit. | Unfair damage. | Stomping 2 stacked snails kills both, or kills one with no damage. A test covers it. | P1 | S |
+| F2 | **Hero spawn is hardcoded.** `new Vector2(0, 450)` appears in Game1 (x2) and PlayingState. Add a `P` spawn tile to the level maps. | Each level can choose where the hero starts. Removes a magic number. | Every level has a `P`. The factory or level exposes `SpawnPoint`, and every reset uses it. | P1 | S |
+| F3 | **Mixed file encodings.** `LevelRepository`, `Level`, `LevelFactory`, `LevelManager` and `PhysicsManager` are Windows-1252, the rest is UTF-8. The doc comments show broken bullets (`�`). | Broken text in the files you hand in. Tools refuse to edit those files. | All `.cs` files are UTF-8 with BOM and the bullets render. | P1 | S |
+| F4 | **README is just `yes`.** | The repo front page is empty for the teacher. | README covers what the game is, controls, how to run it, the patterns used, how to test, and asset credits. | P1 | S |
+| F5 | **Snail is special-cased.** `LevelManager.Update` does `if (obj is Snail) ... else obj.Update()`. Snail also has an empty `Update(GameTime)`. | Breaks OCP: every new enemy that needs the world needs another `if`. | Snail reads the world through an injected `IWorldQuery` (or `Update(GameTime, IWorld)` on every object), and LevelManager no longer checks types. | P1 | M |
+| F6 | **Snail has no gravity.** A snail placed in the air floats, and it can walk off a ledge if its edge sensor misses. | The level designer has to place snails exactly right. | Snails fall onto the nearest floor. A test covers it. | P2 | S |
+| F7 | **Door logic depends on update order.** `Door.Update` sets `IsPlayerInside = false` and the collision check sets it back to true later in the same frame. That only works because LevelManager updates before Hero. Only the first door is ever checked. | Hidden coupling that breaks if the order changes. | The door asks "does the hero overlap me" (or gets an event) without relying on order. Multiple doors work. | P2 | S |
+| F8 | **Hero exposes too much.** `Position`, `Speed` and `InputReader` have public setters, `PhysicsManager`/`LevelManager` are public, and `MaxLives` is set from StartState. | Weak encapsulation, an easy exam question. | Setters are private or init-only, and difficulty is passed in through a `GameSettings` object. | P2 | M |
+| F9 | **Lives refill on every level** (`Reset` sets `Lives = MaxLives`). | This is a design choice, not a bug. **Decide:** refill per level (current) or carry lives over (harder, makes extra-life pickups meaningful, see C4). | The decision is written in Decisions below and the code follows it. | P2 | S |
+| F10 | **Fullscreen is forced, with no window option.** | Annoying while developing and on multi-monitor setups. | F11 or Alt+Enter toggles windowed/fullscreen and the scale matrix updates. | P2 | S |
+
+---
+
+## Sprint 2: Architecture (course fit)
+
+The goal is to make the patterns real and remove the god object.
+
+| ID | Item | Why | Done when | Pri | Size |
+|---|---|---|---|---|---|
+| A1 | **`IGameContext` instead of passing `Game1` everywhere.** States get an interface (Hero, Levels, UI, Font, ScaleMatrix, ChangeState, Exit), not the whole `Game1`. | DIP: states depend on an abstraction. Game1 becomes testable and states can be unit-tested. | No state references `Game1`. A test drives PlayingState with a fake context. | P1 | M |
+| A2 | **Levels in text files.** Move the maps out of `LevelRepository` (static, hardcoded) into `Content/Levels/level1.txt` and so on, loaded by a `FileLevelRepository : ILevelRepository`. | This is the repository pattern the doc comment already promises. Adding a level then needs no code change. | Levels load from files, and an in-memory repository is used in tests. Adding `level4.txt` adds a level. | P1 | M |
+| A3 | **A factory registry instead of a growing constructor.** `LevelObjectFactory` takes one texture parameter per type and has a switch. Replace them with a `Dictionary<char, Func<Vector2, IGameObject>>` that types register into. | OCP: a new tile type means registering it, not editing the factory. | Adding a new object needs no change to the factory class itself. | P1 | S |
+| A4 | **Camera and scrolling levels.** `PhysicsManager.MapWidth = 800` and the 50-column maps tie a level to the screen size. Add a `Camera2D` that follows the hero, with the map size taken from the level. | Unlocks bigger, more interesting levels. Needed for Sprint 4. | Levels can be any width or height, the camera follows smoothly and is clamped to the level bounds, and the HUD stays fixed. | P1 | L |
+| A5 | **Command pattern for input.** `IInputReader` returns a `Vector2` where `Y > 0` means jump. Replace it with an `InputState { MoveX, JumpHeld, JumpPressed, PausePressed }` read from bindings. | A clearer contract. Enables rebinding (M4) and gamepad (M5). | Keyboard, scripted and gamepad readers all fill `InputState`, and the states stop reading `Keyboard` directly. | P2 | M |
+| A6 | **Event bus for game events** (cherry collected, enemy stomped, hero hurt, level done). Today only Hero has events. | Observer pattern done properly. Audio (J1), particles (J2) and stats (M2) can listen without coupling to each other. | Sound, particles and stats subscribe and no entity references them. | P2 | M |
+| A7 | **UML class diagram** (Mermaid in `docs/architecture.md`) with each pattern labelled. | Useful for the report and the exam. | The diagram matches the code after A1 to A6. | P2 | S |
+
+---
+
+## Sprint 3: Juice (game feel)
+
+The goal is a game that feels good. Small effort, big effect.
+
+| ID | Item | Why | Done when | Pri | Size |
+|---|---|---|---|---|---|
+| J1 | **Sound effects and music:** jump, stomp, cherry, hurt, door, death, button click, plus one looping track per level. Use free CC0 assets, with credits in the README. | The game is completely silent now. | An `AudioManager` subscribes to A6 events. Volume is in settings (M3) and mute is on M. | P1 | M |
+| J2 | **Particles:** a cherry sparkle, a stomp puff, dust on landing, a spark when hurt. Use a small `ParticleSystem` with pooled particles. | Makes every action readable. | Each event spawns particles with no allocation in the frame loop. | P1 | M |
+| J3 | **Screen shake** on hurt and death, and a small one on stomp. Needs A4's camera. | The hit is felt. | Shake that decays over time, turned off by a reduce-motion setting. | P2 | S |
+| J4 | **Hearts for lives** instead of `LIVES: 3`: a full or empty pixel heart, drawn with PixelTexture or a sprite. | Easier to read at a glance. | The HUD shows hearts and hardcore mode shows one. | P2 | S |
+| J5 | **Cherry bob and door state:** cherries bob up and down, and the door shows locked or open (tinted or with an icon) depending on whether all cherries are collected. | Players see the goal without reading text. | The door changes look the moment the last cherry is taken. | P2 | S |
+| J6 | **Fade between states** (menu to play, death to game over, level to level) with a `TransitionState` wrapper. | Polish, and a nice State/Decorator example. | Every state change fades in about 0.3 s. | P3 | S |
+| J7 | **Squash and stretch on the hero** at jump and landing (draw scale only). | Cheap, and it adds a lot of character. | Visible in the capture tour. | P3 | S |
+
+---
+
+## Sprint 4: Content (new mechanics and levels)
+
+The goal is more game. Each mechanic gets a level that teaches it. This sprint needs A2, A3 and A4.
+
+| ID | Item | Map char | Pri | Size |
+|---|---|---|---|---|
+| C1 | **One-way platforms:** jump up through them, land on top, press Down to drop through. | `-` | P1 | M |
+| C2 | **Moving platforms** (horizontal or vertical, the hero rides along). | `=` | P1 | L |
+| C3 | **Checkpoint flag:** respawn there after a hit or death instead of at the level start. | `F` | P1 | S |
+| C4 | **Extra-life pickup** (only meaningful if F9 is "carry lives over"). | `H` | P2 | S |
+| C5 | **Crumbling block:** shakes and falls 0.5 s after you stand on it, comes back after 3 s. | `%` | P2 | M |
+| C6 | **New enemy, a frog** that jumps toward the hero periodically. The Template Method from Enemy fits here. | `G` | P2 | M |
+| C7 | **New enemy, a turret** that shoots slow projectiles in one direction. | `T` | P2 | M |
+| C8 | **Spring pad:** a big bounce. | `J` | P2 | S |
+| C9 | **Levels 4 to 8:** one per new mechanic, then a final level that mixes everything. Use wider levels with the camera from A4. | - | P1 | L |
+| C10 | **Secret cherries:** an optional golden cherry per level, counted on the win screen. | `*` | P3 | S |
+
+---
+
+## Sprint 5: Meta (progress, settings, controls)
+
+| ID | Item | Why | Done when | Pri | Size |
+|---|---|---|---|---|---|
+| M1 | **Save file** (JSON in `%AppData%/CherryDungeons/save.json`): unlocked levels, best time per level, golden cherries, settings. | Progress survives a restart. | A corrupt or missing save falls back to defaults. Tests cover the round trip. | P1 | M |
+| M2 | **Stats and timer:** a level timer in the HUD, and deaths, time and cherries per level on the win screen. Best times come from M1. | Gives a reason to replay. | Win screen shows a per-level table, and a "NEW BEST" tag shows up. | P1 | M |
+| M3 | **Settings menu:** music and SFX volume, fullscreen, reduce-motion, show timer. | Basic quality of life. | Settings persist through M1. | P2 | M |
+| M4 | **Key rebinding** in settings. Needs A5. | Accessibility. | Bindings are saved and every action can be rebound. | P3 | M |
+| M5 | **Gamepad support** with a `GamePadReader : IInputReader`. The Strategy pattern already planned for this in Game1's comments. | Makes the design claim real. Plays well on a pad. | Pad and keyboard work at the same time, and the menus work with the pad. | P2 | S |
+| M6 | **Level select** screen with locked and unlocked levels and the best time on each. | Players can replay a single level. | Reached from the start menu and uses M1 data. | P2 | M |
+| M7 | **Hardcore mode stats:** a separate best time for one-life runs. | It gives the hardcore toggle a point. | Shown on level select. | P3 | S |
+
+---
+
+## Sprint 6: Tooling and release
+
+| ID | Item | Why | Done when | Pri | Size |
+|---|---|---|---|---|---|
+| T1 | **GitHub Actions CI:** `dotnet build` + `dotnet test` on `windows-latest` for every push and PR. | PR #1 has no checks. Catches regressions automatically. | The workflow is green on main and shows on PRs. | P1 | S |
+| T2 | **CI capture:** run `--capture` in CI and upload the PNGs as an artifact. | Visual check of every PR without playing. | The screenshots can be downloaded from the PR run. | P2 | S |
+| T3 | **More capture scripts:** one per level (`--script level2`), plus a stomp, pause and resume run. | Faster visual checks of one feature. | `--script <name>` lists the available scripts. | P2 | S |
+| T4 | **Code coverage** (coverlet) with a goal of 70%+ on Systems/Entities/Levels. | Shows the tests are real. | Coverage report in CI. | P3 | S |
+| T5 | **Release build:** `dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`, attached to a GitHub release. | A playable `.exe` to hand in or share. | A tagged release ships a zip with the exe and content. | P1 | S |
+| T6 | **Asset credits check:** the Hana Caraka character, the Jitsu snail and the Upheaval font all have license files in `Resources/`. Make sure their terms allow use in this project and credit them in the README. | Legal and course requirement. | README has a Credits section. | P1 | S |
+
+---
+
+## Decisions
+
+- 2025-11-18: **No jump animation.** Keep it that way, unless you change this decision.
+- Lives per level: **open** (F9).
+
+## Suggested order
+
+1. **Sprint 1** (all of it) and **T1** (CI). Cheap, and it protects everything after it.
+2. **A2 + A3 + F2**: levels in files with spawn points.
+3. **A4** (camera), then **C1, C3, C9**: bigger levels with the first new mechanics.
+4. **A6**, then **J1 + J2**: sound and particles hang off the event bus.
+5. **A1, A5, A7**: finish the architecture story before the exam or hand-in.
+6. **M1, M2, M6**: save, stats and level select.
+7. Rest by appetite, and **T5** release at the end.
