@@ -84,6 +84,10 @@ namespace CherryCollector.Tests
         [InlineData("")]
         [InlineData("null")]
         [InlineData("{\"UnlockedLevels\": \"many\"}")]
+        [InlineData("{\"UnlockedLevels\": 3, \"BestTimes\": {\"1\": 12.5")] // cut off half way
+        [InlineData("{\"BestTimes\": {\"one\": 12.5}}")] // a level number that is not a number
+        [InlineData("{\"UnlockedLevels\": 99999999999}")] // too big for an int
+        [InlineData("[1, 2, 3]")]
         public void FileStore_CorruptFile_GivesDefaults_AndKeepsABackup(string content)
         {
             Directory.CreateDirectory(_folder);

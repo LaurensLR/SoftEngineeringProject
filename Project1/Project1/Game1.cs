@@ -92,7 +92,7 @@ namespace CherryCollector
         public LevelManager Levels { get; private set; }
         public UIManager UI { get; private set; }
         public SpriteFont Font { get; private set; }
-        public GameSettings Settings { get; } = new GameSettings(); // options: hardcore, volumes, mute, reduce motion
+        public GameSettings Settings { get; } = new GameSettings(); // options: hardcore, volumes, mute, fullscreen, reduce motion, show timer
 
         /// <summary>OBSERVER: everything that happens in the game is published here.</summary>
         public IEventBus Events { get; } = new GameEvents();
@@ -115,6 +115,13 @@ namespace CherryCollector
         /// <summary>The input of this frame; the real reader is read once per Update.</summary>
         public InputState Input => _input.Current;
         private PolledInput _input;
+
+        /// <summary>The keys of the keyboard reader. The save file fills them in; the CONTROLS screen changes them.</summary>
+        public InputBindings Bindings { get; } = InputBindings.Default;
+
+        /// <summary>Any key that went down this frame, for binding a key on the CONTROLS screen.</summary>
+        public Keys? PressedKey { get; private set; }
+        private readonly KeyCapture _keyCapture = new KeyCapture();
 
         // STATE PATTERN - Current game state (menu, playing, gameover, win)
         private IGameState _currentState;
@@ -155,7 +162,7 @@ namespace CherryCollector
         {
             _capture = capture != null ? new CaptureDirector(capture) : null;
             Stats = new GameStats(Events);
-            Progress = new ProgressTracker(Events, _capture?.SaveStore ?? new FileSaveStore(), Settings, Stats);
+            Progress = new ProgressTracker(Events, _capture?.SaveStore ?? new FileSaveStore(), Settings, Stats, Bindings);
             Particles = new ParticleSystem(Events);
             Camera = new Camera2D(VirtualWidth, VirtualHeight, Settings);
 
@@ -268,7 +275,7 @@ namespace CherryCollector
             // Create input strategy (STRATEGY + COMPOSITE: keyboard and gamepad together, or the script in capture mode)
             IInputReader reader = _capture != null
                 ? _capture.Input
-                : new CompositeInputReader(new KeyBoardReader(InputBindings.Default), new GamePadReader());
+                : new CompositeInputReader(new KeyBoardReader(Bindings), new GamePadReader());
             _input = new PolledInput(reader);
 
             // Create hero with all dependencies injected
@@ -359,13 +366,21 @@ namespace CherryCollector
         /// </summary>
         protected override void Update(GameTime gameTime)
         {
-            // Windowed/fullscreen toggle (not in capture mode, which always runs 800x480 windowed)
-            if (_capture == null && IsActive && IsFullscreenTogglePressed())
+            // Windowed/fullscreen: F11 flips the setting, and the window follows the setting (also when
+            // the settings menu changed it). Not in capture mode, which always runs 800x480 windowed.
+            if (_capture == null)
             {
-                SetFullscreen(!_graphics.IsFullScreen);
-                UpdateScaleMatrix();
-                Settings.Fullscreen = _graphics.IsFullScreen;
-                Progress.SaveSettings();
+                if (IsActive && IsFullscreenTogglePressed())
+                {
+                    Settings.Fullscreen = !Settings.Fullscreen;
+                    Progress.SaveSettings();
+                }
+
+                if (Settings.Fullscreen != _graphics.IsFullScreen)
+                {
+                    SetFullscreen(Settings.Fullscreen);
+                    UpdateScaleMatrix();
+                }
             }
 
             // Capture mode: one Update per Draw, so every screenshot shows its own frame
@@ -373,9 +388,10 @@ namespace CherryCollector
             {
                 // One input read per frame; Esc is handled per state (pause in PlayingState, quit in StartState)
                 _input.Poll();
+                PressedKey = _capture == null ? _keyCapture.Poll() : null;
 
-                // M mutes and unmutes in every state
-                if (Input.MutePressed)
+                // M mutes and unmutes in every state (not while the CONTROLS screen waits for a key to bind)
+                if (Input.MutePressed && !IsWaitingForKey())
                 {
                     Settings.Muted = !Settings.Muted;
                     Progress.SaveSettings();
@@ -388,6 +404,13 @@ namespace CherryCollector
             }
 
             base.Update(gameTime);
+        }
+
+        // True while the CONTROLS screen listens for a key: that key must not also toggle the mute
+        private bool IsWaitingForKey()
+        {
+            var shown = _currentState is TransitionState transition ? transition.Current : _currentState;
+            return shown is IKeyListener { IsListening: true };
         }
 
         /// <summary>

@@ -35,8 +35,8 @@ namespace CherryCollector.States.GameStates
     /// </summary>
     public class WinState : IGameState
     {
-        private readonly Button _menuButton;
-        private readonly Button _quitButton;
+        private readonly ButtonMenu _menu;
+        private const int Menu = 0, Quit = 1;
         private readonly SpriteFont _font;
         private List<WinRow> _rows; // built on the first frame, when the context is known
 
@@ -47,24 +47,27 @@ namespace CherryCollector.States.GameStates
         public WinState(SpriteFont font)
         {
             _font = font;
-            _menuButton = new Button(new Rectangle(240, 410, 150, 40), "MENU", font, Color.Green);
-            _quitButton = new Button(new Rectangle(410, 410, 150, 40), "QUIT", font, Color.White);
+            // Side by side, so left/right (and up/down) move the focus for keys and pad
+            _menu = new ButtonMenu(0.5f,
+                new Button(new Rectangle(240, 410, 150, 40), "MENU", font, Color.Green),
+                new Button(new Rectangle(410, 410, 150, 40), "QUIT", font, Color.White))
+            { LeftRightMovesFocus = true };
         }
 
         public void Update(IGameContext context, GameTime gameTime)
         {
             _rows ??= WinSummary.Build(context.Stats, context.Progress);
 
-            if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
+            switch (_menu.Update(context, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
-                // Going back to the menu implies a full reset next time we play.
-                context.Events.Publish(new ReturnedToMenu());
-                context.ChangeState(new StartState(context.Font));
-            }
-
-            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
-            {
-                context.Exit();
+                case Menu:
+                    // Going back to the menu implies a full reset next time we play.
+                    context.Events.Publish(new ReturnedToMenu());
+                    context.ChangeState(new StartState(context.Font));
+                    break;
+                case Quit:
+                    context.Exit();
+                    break;
             }
         }
 
@@ -80,8 +83,7 @@ namespace CherryCollector.States.GameStates
 
             DrawTable(spriteBatch);
 
-            _menuButton.Draw(spriteBatch);
-            _quitButton.Draw(spriteBatch);
+            _menu.Draw(spriteBatch);
         }
 
         // Header, one row per level and the total row (a line above it)

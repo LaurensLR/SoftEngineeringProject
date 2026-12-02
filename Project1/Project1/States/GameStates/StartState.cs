@@ -13,6 +13,7 @@ namespace CherryCollector.States.GameStates
     ///   STATE TRANSITIONS:     
     ///     StartState → [START clicked] → PlayingState    
     ///     StartState → [LEVEL SELECT clicked] → LevelSelectState
+    ///     StartState → [SETTINGS clicked] → SettingsState (BACK returns here)
     ///     StartState → [QUIT clicked]  → Exit game       
     ///   DESIGN PATTERNS APPLIED:       
     ///   [STATE PATTERN - Concrete State]       
@@ -28,6 +29,9 @@ namespace CherryCollector.States.GameStates
     ///       - Drawing the menu     
     ///       - Processing menu button clicks     
     ///       - Transitioning to PlayingState  
+    ///   CONTROLS:
+    ///   Mouse, or the keyboard and gamepad through ButtonMenu (up/down moves the yellow focus,
+    ///   Enter, Space or pad A activates). Esc or pad B quits.
     ///   HARDCORE MODE:   
     ///   Toggles GameSettings.Hardcore, so a new game starts with 3 (normal) or
     ///   1 (hardcore) lives. With 1 life, one hit means instant game over!
@@ -35,14 +39,15 @@ namespace CherryCollector.States.GameStates
     public class StartState : IGameState
     {
         // UI COMPONENTS - Buttons for user interaction
-        private readonly Button _startButton;
-        private readonly Button _levelSelectButton;
         private readonly Button _hardcoreButton;
-        private readonly Button _quitButton;
+        private readonly ButtonMenu _menu;
         private readonly SpriteFont _font;
 
         // DEBOUNCE - Prevents accidental clicks during state transitions
         private float _inputDelay = 0.5f;
+
+        // Order of the buttons in the menu
+        private const int Start = 0, LevelSelect = 1, Settings = 2, Hardcore = 3, Quit = 4;
 
         /// <summary>
         /// Creates the menu state with all UI buttons.
@@ -52,10 +57,13 @@ namespace CherryCollector.States.GameStates
             _font = font;
 
             // Create buttons at specific screen positions (800x480 virtual coordinates)
-            _startButton = new Button(new Rectangle(325, 200, 150, 40), "START", font, Color.White);
-            _levelSelectButton = new Button(new Rectangle(290, 250, 220, 40), "LEVEL SELECT", font, Color.White);
-            _hardcoreButton = new Button(new Rectangle(290, 300, 220, 40), "HARDCORE: OFF", font, Color.White);
-            _quitButton = new Button(new Rectangle(325, 350, 150, 40), "QUIT", font, Color.White);
+            _hardcoreButton = new Button(new Rectangle(290, 292, 220, 38), "HARDCORE: OFF", font, Color.White);
+            _menu = new ButtonMenu(0f,
+                new Button(new Rectangle(325, 160, 150, 38), "START", font, Color.White),
+                new Button(new Rectangle(290, 204, 220, 38), "LEVEL SELECT", font, Color.White),
+                new Button(new Rectangle(310, 248, 180, 38), "SETTINGS", font, Color.White),
+                _hardcoreButton,
+                new Button(new Rectangle(325, 336, 150, 38), "QUIT", font, Color.White));
         }
 
         /// <summary>
@@ -80,30 +88,24 @@ namespace CherryCollector.States.GameStates
             // Sync button text with actual game state
             _hardcoreButton.Text = context.Settings.Hardcore ? "HARDCORE: ON" : "HARDCORE: OFF";
 
-            // START: Begin new game
-            if (_startButton.IsClicked(context.ScaleMatrix, context.Events))
+            switch (_menu.Update(context, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
-                context.ResetGame();
-            }
-
-            // LEVEL SELECT: Pick a level from the saved progress
-            if (_levelSelectButton.IsClicked(context.ScaleMatrix, context.Events))
-            {
-                context.ChangeState(new LevelSelectState(_font, context.Levels.LevelCount));
-                return;
-            }
-
-            // HARDCORE: Toggle difficulty
-            if (_hardcoreButton.IsClicked(context.ScaleMatrix, context.Events))
-            {
-                context.Settings.Hardcore = !context.Settings.Hardcore;
-                _inputDelay = 0.2f; // Prevent rapid toggling
-            }
-
-            // QUIT: Exit application
-            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
-            {
-                context.Exit();
+                case Start:
+                    context.ResetGame();
+                    break;
+                case LevelSelect:
+                    context.ChangeState(new LevelSelectState(_font, context.Levels.LevelCount));
+                    break;
+                case Settings:
+                    context.ChangeState(new SettingsState(_font, this));
+                    break;
+                case Hardcore:
+                    context.Settings.Hardcore = !context.Settings.Hardcore;
+                    _inputDelay = 0.2f; // Prevent rapid toggling
+                    break;
+                case Quit:
+                    context.Exit();
+                    break;
             }
         }
 
@@ -116,19 +118,14 @@ namespace CherryCollector.States.GameStates
             string title = "Cherry dungeons";
             const float titleScale = 2f;
             Vector2 titleSize = _font.MeasureString(title) * titleScale;
-            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 90);
+            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 80);
             spriteBatch.DrawString(_font, title, titlePosition, Color.Red, 0f, Vector2.Zero, titleScale, SpriteEffects.None, 0f);
 
-            // Controls hint at the bottom
-            string hint = "ARROWS/WASD MOVE - UP/W/SPACE JUMP - ESC PAUSE - M MUTE";
-            Vector2 hintSize = _font.MeasureString(hint);
-            spriteBatch.DrawString(_font, hint, new Vector2(400 - hintSize.X / 2, 440), Color.LightGray);
+            // Controls hint at the bottom: two short lines (the keys can be changed under SETTINGS)
+            CenteredText.Draw(spriteBatch, _font, "KEYS: ARROWS/WASD MOVE, SPACE JUMP, ESC PAUSE", 410, Color.LightGray);
+            CenteredText.Draw(spriteBatch, _font, "PAD: STICK MOVE, A JUMP, START PAUSE, B BACK", 436, Color.LightGray);
 
-            // Draw all buttons
-            _startButton.Draw(spriteBatch);
-            _levelSelectButton.Draw(spriteBatch);
-            _hardcoreButton.Draw(spriteBatch);
-            _quitButton.Draw(spriteBatch);
+            _menu.Draw(spriteBatch);
         }
     }
 }

@@ -11,7 +11,8 @@ namespace CherryCollector.States.GameStates
     ///   PURPOSE:
     ///   Freezes gameplay and shows a menu on top of the frozen game picture.
     ///   STATE TRANSITIONS:
-    ///     PauseState -> [Esc / P / RESUME] -> the SAME PlayingState instance
+    ///     PauseState -> [Esc / P / pad Start / pad B / RESUME] -> the SAME PlayingState instance
+    ///     PauseState -> [SETTINGS]         -> SettingsState (BACK returns to this pause menu)
     ///     PauseState -> [MENU]             -> StartState
     ///     PauseState -> [QUIT]             -> Exit game
     ///   DESIGN PATTERNS APPLIED:
@@ -30,38 +31,46 @@ namespace CherryCollector.States.GameStates
     {
         private readonly PlayingState _playingState;
         private readonly SpriteFont _font;
-        private readonly Button _resumeButton;
-        private readonly Button _menuButton;
-        private readonly Button _quitButton;
+        private readonly ButtonMenu _menu;
+
+        // Order of the buttons in the menu
+        private const int ResumeItem = 0, SettingsItem = 1, MenuItem = 2, QuitItem = 3;
 
         public PauseState(SpriteFont font, PlayingState playingState)
         {
             _font = font;
             _playingState = playingState;
-            _resumeButton = new Button(new Rectangle(325, 200, 150, 40), "RESUME", font, Color.White);
-            _menuButton = new Button(new Rectangle(325, 260, 150, 40), "MENU", font, Color.White);
-            _quitButton = new Button(new Rectangle(325, 320, 150, 40), "QUIT", font, Color.White);
+            _menu = new ButtonMenu(0.2f,
+                new Button(new Rectangle(325, 190, 150, 40), "RESUME", font, Color.White),
+                new Button(new Rectangle(310, 240, 180, 40), "SETTINGS", font, Color.White),
+                new Button(new Rectangle(325, 290, 150, 40), "MENU", font, Color.White),
+                new Button(new Rectangle(325, 340, 150, 40), "QUIT", font, Color.White));
         }
 
         public void Update(IGameContext context, GameTime gameTime)
         {
-            // PausePressed is an edge: the press that opened the pause menu is already used up
-            if (context.Input.PausePressed || _resumeButton.IsClicked(context.ScaleMatrix, context.Events))
+            // PausePressed and Back are edges: the press that opened the pause menu is already used up
+            if (context.Input.PausePressed || context.Input.Back)
             {
                 Resume(context);
                 return;
             }
 
-            if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
+            switch (_menu.Update(context, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
-                context.Events.Publish(new ReturnedToMenu()); // the music of the level stops
-                context.ChangeState(new StartState(context.Font));
-                return;
-            }
-
-            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
-            {
-                context.Exit();
+                case ResumeItem:
+                    Resume(context);
+                    break;
+                case SettingsItem:
+                    context.ChangeState(new SettingsState(_font, this));
+                    break;
+                case MenuItem:
+                    context.Events.Publish(new ReturnedToMenu()); // the music of the level stops
+                    context.ChangeState(new StartState(context.Font));
+                    break;
+                case QuitItem:
+                    context.Exit();
+                    break;
             }
         }
 
@@ -81,9 +90,7 @@ namespace CherryCollector.States.GameStates
             spriteBatch.DrawString(_font, title, new Vector2(400 - size.X / 2, 120), Color.White,
                 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
 
-            _resumeButton.Draw(spriteBatch);
-            _menuButton.Draw(spriteBatch);
-            _quitButton.Draw(spriteBatch);
+            _menu.Draw(spriteBatch);
         }
     }
 }

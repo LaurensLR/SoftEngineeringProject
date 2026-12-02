@@ -9,7 +9,7 @@ namespace CherryCollector.UI
     ///          Button CLASS - INTERACTIVE UI ELEMENT
     ///   PURPOSE:
     ///   A reusable UI button that handles mouse hover/click detection and drawing.
-    ///   Used in all menu screens (Start, Pause, GameOver, Win).
+    ///   Used in all menu screens (Start, Pause, GameOver, Win, Settings, Controls).
     ///   CLICK SEMANTICS (release based):
     ///      1. Mouse position is transformed to design space (800x480) with the
     ///         inverse of the scale matrix.
@@ -38,8 +38,28 @@ namespace CherryCollector.UI
         private bool _wasDown;
         private bool _pressStartedInside;
         private bool _hovered;
+        private bool _focused;
+        private bool _focusDriven;
 
         public string Text { get; set; }
+
+        /// <summary>Where the button is, in virtual 800x480 pixels.</summary>
+        public Rectangle Bounds => _bounds;
+
+        /// <summary>
+        /// Keyboard or pad focus (set by ButtonMenu). The first time it is set the button stops
+        /// lighting up on hover and lights up on focus instead (with a yellow frame), so a menu
+        /// never shows two highlighted buttons. A button that never gets a focus keeps the hover look.
+        /// </summary>
+        public bool Focused
+        {
+            get => _focused;
+            set
+            {
+                _focused = value;
+                _focusDriven = true;
+            }
+        }
 
         /// <summary>True when the mouse was over the button at the last IsClicked call.</summary>
         public bool IsHovered => _hovered;
@@ -100,18 +120,21 @@ namespace CherryCollector.UI
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            // Hover highlight: translucent fill + yellow text
-            if (_hovered)
+            // Highlight (hover, or focus when a menu drives it): translucent fill + yellow text
+            bool lit = _focusDriven ? _focused : _hovered;
+            if (lit)
             {
-                PixelTexture.Fill(spriteBatch, _bounds, new Color(255, 255, 255, 60));
+                PixelTexture.Fill(spriteBatch, _bounds, new Color(80, 70, 0, 80)); // dark yellow, so the yellow text stays readable
             }
 
-            // Draw Border (top, bottom, left, right)
-            int borderSize = 2;
-            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Top, _bounds.Width, borderSize), Color.White);
-            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Bottom - borderSize, _bounds.Width, borderSize), Color.White);
-            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Top, borderSize, _bounds.Height), Color.White);
-            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Right - borderSize, _bounds.Top, borderSize, _bounds.Height), Color.White);
+            // Draw Border (top, bottom, left, right); a focused button gets a thicker yellow one
+            bool framed = _focusDriven && _focused;
+            int borderSize = framed ? 4 : 2;
+            Color borderColor = framed ? Color.Yellow : Color.White;
+            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Top, _bounds.Width, borderSize), borderColor);
+            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Bottom - borderSize, _bounds.Width, borderSize), borderColor);
+            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Left, _bounds.Top, borderSize, _bounds.Height), borderColor);
+            PixelTexture.Fill(spriteBatch, new Rectangle(_bounds.Right - borderSize, _bounds.Top, borderSize, _bounds.Height), borderColor);
 
             // Center text inside the border
             Vector2 textSize = _font.MeasureString(Text);
@@ -120,7 +143,7 @@ namespace CherryCollector.UI
                 _bounds.Center.Y - textSize.Y / 2
             );
 
-            spriteBatch.DrawString(_font, Text, textPos, _hovered ? Color.Yellow : _color);
+            spriteBatch.DrawString(_font, Text, textPos, lit ? Color.Yellow : _color);
         }
     }
 }

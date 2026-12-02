@@ -7,6 +7,7 @@ using CherryCollector.Systems.Input;
 using CherryCollector.Systems.Save;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.Core
 {
@@ -15,7 +16,7 @@ namespace CherryCollector.Core
     ///   PURPOSE:
     ///   The narrow view of the game that IGameState implementations receive: the hero, the
     ///   levels, the HUD, the font, screen transform, camera, particles, settings, event bus, stats, saved progress, the
-    ///   input of this frame, the length of a fade, and a few actions (change state, restart, exit).
+    ///   input of this frame, the key bindings, the key pressed this frame, the length of a fade, and a few actions (change state, restart, exit).
     ///   DESIGN PATTERNS APPLIED:
     ///   [MEDIATOR] States talk to the game through this one interface.
     ///   SOLID PRINCIPLES APPLIED:
@@ -52,7 +53,7 @@ namespace CherryCollector.Core
         /// <summary>Little pixel effects (sparkles, puffs, dust); the playing state updates and draws them.</summary>
         ParticleSystem Particles { get; }
 
-        /// <summary>Options: hardcore, volumes, mute, reduce motion.</summary>
+        /// <summary>Options: hardcore, volumes, mute, fullscreen, reduce motion, show timer.</summary>
         GameSettings Settings { get; }
 
         /// <summary>The event bus: publish what happens, subscribe to react.</summary>
@@ -66,6 +67,12 @@ namespace CherryCollector.Core
 
         /// <summary>The player input of this frame (one read per frame, shared by everyone).</summary>
         InputState Input { get; }
+
+        /// <summary>The key bindings the keyboard reader uses; the CONTROLS screen changes them.</summary>
+        InputBindings Bindings { get; }
+
+        /// <summary>The key that went down this frame (any key, for the CONTROLS screen), or null.</summary>
+        Keys? PressedKey { get; }
 
         /// <summary>Seconds of a fade (between states and between levels); 0 = switch at once (capture mode).</summary>
         float FadeSeconds { get; }

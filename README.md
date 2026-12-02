@@ -20,8 +20,25 @@ The assembly is called `CherryCollector`. The code is written to show SOLID prin
 | Quit from the start menu | Esc |
 | Mute / unmute all sound | M |
 | Toggle windowed / fullscreen | F11 or Alt+Enter |
-| Menu buttons | Mouse click. The level select screen also works with Up / Down (or W / S), Enter or Space to start, Esc to go back, or the pad d-pad / stick and A |
-| Gamepad (works at the same time as the keyboard) | Left stick or d-pad moves (down drops through a platform), A jumps, Start pauses, B goes back, Back/Select mutes |
+| Every menu (start, pause, game over, win, level select, settings, controls) | Mouse (hover and click), **or** Up / Down (W / S) to move the yellow focus, Left / Right on the settings screen, Enter or Space to confirm, Esc to go back |
+| Gamepad (works at the same time as the keyboard) | Left stick or d-pad moves (down drops through a platform), A jumps, Start pauses, B goes back, Back/Select mutes. In the menus: stick or d-pad moves the focus (left/right changes a value), A confirms, B goes back |
+
+The move, jump, drop down, pause and mute keys can be changed under **SETTINGS > CONTROLS**. The menu keys and the gamepad buttons are fixed.
+
+## Settings
+
+SETTINGS is on the start menu and on the pause menu (BACK returns to the menu you came from). Everything applies at once and is saved in the save file, so it is still set after a restart.
+
+| Setting | What it does |
+|---|---|
+| Music volume, effects volume | 0 to 100% in steps of 10%. Left / Right changes it, Enter or a click goes up one step (and back to 0 after 100%) |
+| Mute | Silences all sound (the same as `M`) |
+| Fullscreen | Fullscreen or a 1280x720 window (the same as `F11`) |
+| Reduce motion | Turns screen shake off |
+| Show timer | Shows or hides the level timer in the HUD |
+| Controls | Lists the rebindable actions. Select one, press Enter (or click) and then the new key; Esc cancels. RESET DEFAULTS restores the standard keys |
+
+Rebinding rules: a rebound action has exactly that one key (RESET DEFAULTS brings back the arrows and WASD pairs). A key can only belong to one action: if you pick a key another action uses, that action loses it (and when that leaves it with no key it gets the keys your action had, so the two swap). Esc and F11 cannot be bound.
 
 Rules in short:
 
@@ -66,17 +83,17 @@ Levels 4 to 8 each hide one golden cherry (levels 1 to 3 have none), so the tota
 
 ## Progress, timer and level select
 
-- **Timer:** the HUD shows the time of the current level (`m:ss.t`) under the level number. `GameSettings.ShowTimer` turns it off (default on; the settings menu comes later).
+- **Timer:** the HUD shows the time of the current level (`m:ss.t`) under the level number. `GameSettings.ShowTimer` turns it off (default on, switch in SETTINGS).
 - **Win screen:** a table with the time, deaths, cherries and golden cherries of every level you played, a total row, and a yellow `NEW BEST` where your time beat the saved best (or was the first one).
 - **Level select:** the LEVEL SELECT button on the start menu lists all levels. Level 1 is always open; finishing a level opens the next one. Each row shows your best time, your best **hardcore** time (a separate record for one-life runs) and the golden cherries you found. Picking a level starts a new game there with full lives.
-- **Save file:** progress and settings are saved as JSON in `%AppData%/CherryDungeons/save.json` (on Windows `C:\Users\<you>\AppData\Roaming\CherryDungeons\save.json`): unlocked levels, best times (normal and hardcore), golden cherries, volumes, mute, fullscreen, reduce motion and show timer. It is saved when you finish a level and when you mute or change fullscreen. Delete the file to start over. If the file is missing or damaged the game starts with defaults (a damaged file is kept as `save.json.bak`). Tests and capture mode never touch this file.
+- **Save file:** progress and settings are saved as JSON in `%AppData%/CherryDungeons/save.json` (on Windows `C:\Users\<you>\AppData\Roaming\CherryDungeons\save.json`): unlocked levels, best times (normal and hardcore), golden cherries, volumes, mute, fullscreen, reduce motion, show timer and your key bindings. It is saved when you finish a level and whenever you change a setting, a key, mute or fullscreen. Delete the file to start over. If the file is missing or damaged the game starts with defaults (a damaged file is kept as `save.json.bak`). Tests and capture mode never touch this file.
 
 ## Game feel
 
 - **Sound:** jump, stomp, cherry, hurt, door, death, button click, level complete, spring, checkpoint, extra life, crumble, frog jump and turret shot effects, plus one looping
   chiptune track per level. There are no audio files: everything is generated at start-up by `SfxSynth` and
   `MusicComposer` (square, triangle and noise waves), so there are no audio credits. If there is no audio device the
-  game just runs silent. `M` mutes; the volumes are in `GameSettings` for the later settings menu.
+  game just runs silent. `M` mutes; the volumes are in SETTINGS.
 - **Particles:** a sparkle on a cherry, a puff on a stomp, dust on landing and red sparks when you are hurt, plus a burst for a golden cherry, a heart, a checkpoint, a spring and a crumbling block.
 - **Screen shake** on a hit or death (small on a stomp). `GameSettings.ReduceMotion` turns it off.
 - **Cherries bob**, the hero **squashes and stretches** at jump and landing (draw scale only, the hitbox stays the
@@ -103,7 +120,7 @@ request.
 ### Capture mode
 
 Capture mode checks the game without playing it. The game starts windowed at 800x480 with a fixed 60 fps step,
-plays a scripted demo (menu, level select with fake saved bests, level 1, pause, level 2, level 3 at the start and scrolled by the camera, one picture of each of levels 4 to 8, game over, win with the stats table and NEW BEST tags), saves numbered PNG screenshots and
+plays a scripted demo (menu, level select with fake saved bests, level 1, pause, level 2, level 3 at the start and scrolled by the camera, one picture of each of levels 4 to 8, game over, win with the stats table and NEW BEST tags, settings, controls), saves numbered PNG screenshots and
 exits by itself:
 
     powershell -File Project1/capture.ps1 captures
@@ -157,7 +174,7 @@ itself stays unchanged.
       Levels/                         ILevelRepository (File/InMemory), Level, LevelObjectFactory, DefaultObjects, LevelManager
       States/                         game states and hero states
       Systems/                        physics, collision, camera, animation, UI, settings, capture mode
-      Systems/Input/                  InputState, readers (keyboard, gamepad, scripted, composite), InputBindings
+      Systems/Input/                  InputState, readers (keyboard, gamepad, scripted, composite), InputBindings, KeyCapture
       Systems/Events/                 event bus, event types, GameStats
       Systems/Save/                   SaveData, ISaveStore (File/InMemory), ProgressTracker
       Systems/Audio/                  SfxSynth and MusicComposer (generated sound), AudioManager

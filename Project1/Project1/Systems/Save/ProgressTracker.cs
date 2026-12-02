@@ -1,12 +1,13 @@
 ﻿using System.Collections.Generic;
 using CherryCollector.Systems.Events;
+using CherryCollector.Systems.Input;
 
 namespace CherryCollector.Systems.Save
 {
     /// <summary>
     ///   ProgressTracker CLASS - KEEPS THE SAVE UP TO DATE
     ///   PURPOSE:
-    ///   Loads the save at start-up (and applies its settings to GameSettings), then listens to
+    ///   Loads the save at start-up (and applies its settings to GameSettings and its key bindings to InputBindings), then listens to
     ///   the event bus: when a level is completed it records the time of that level (from
     ///   GameStats) as a normal or hardcore best, the golden cherries found, and unlocks the next
     ///   level, then saves. The level select screen reads Data; the win screen asks IsNewBest.
@@ -25,16 +26,21 @@ namespace CherryCollector.Systems.Save
         private readonly ISaveStore _store;
         private readonly GameSettings _settings;
         private readonly GameStats _stats;
+        private readonly InputBindings _bindings;
         private readonly HashSet<int> _newBests = new();
 
-        public ProgressTracker(IEventBus events, ISaveStore store, GameSettings settings, GameStats stats)
+        /// <param name="bindings">The key bindings to load from and save to the file; null = not kept (tests).</param>
+        public ProgressTracker(IEventBus events, ISaveStore store, GameSettings settings, GameStats stats,
+            InputBindings bindings = null)
         {
             _store = store;
             _settings = settings;
             _stats = stats;
+            _bindings = bindings;
 
             Data = _store.Load();
             Data.Settings.ApplyTo(_settings);
+            _bindings?.ApplySaved(Data.Settings.KeyBindings);
 
             events.Subscribe<GameStarted>(_ => _newBests.Clear());
             events.Subscribe<LevelCompleted>(OnLevelCompleted);
@@ -46,7 +52,7 @@ namespace CherryCollector.Systems.Save
         /// <summary>True when the time of this game on the level beat the saved best (or was the first one).</summary>
         public bool IsNewBest(int levelNumber) => _newBests.Contains(levelNumber);
 
-        /// <summary>Writes the current settings (and everything else) to the store.</summary>
+        /// <summary>Writes the current settings and key bindings (and everything else) to the store.</summary>
         public void SaveSettings() => Save();
 
         private void OnLevelCompleted(LevelCompleted completed)
@@ -67,6 +73,7 @@ namespace CherryCollector.Systems.Save
         private void Save()
         {
             Data.Settings.CopyFrom(_settings);
+            if (_bindings != null) Data.Settings.KeyBindings = _bindings.ToSaved();
             _store.Save(Data);
         }
     }

@@ -12,7 +12,8 @@ namespace CherryCollector.Systems.Capture
     ///   Creates a CaptureScript by name. "tour" visits every screen of the game:
     ///   menu, level select (with fake saved best times), level 1 (intro + run), pause, levels 2 and 3, one picture of each new
     ///   level 4 to 8 (the hero is placed at a spot that shows its mechanic), game over and the
-    ///   win screen with its table (the script completes every level, so the fake bests give NEW BEST tags).
+    ///   win screen with its table (the script completes every level, so the fake bests give NEW BEST tags),
+    ///   and the settings and controls screens.
     ///   The tour runs on an in-memory save, never the real save file.
     ///   DESIGN PATTERNS APPLIED:
     ///   [FACTORY METHOD] Create(name) hides how a script is built.
@@ -35,7 +36,7 @@ namespace CherryCollector.Systems.Capture
 
         private static CaptureScript Tour()
         {
-            var script = new CaptureScript("tour") { EndFrame = 766, SaveStore = new InMemorySaveStore(FakeProgress()) };
+            var script = new CaptureScript("tour") { EndFrame = 778, SaveStore = new InMemorySaveStore(FakeProgress()) };
 
             // Hero runs right all the time and jumps in bursts (jump held = higher jump)
             script.Input
@@ -83,7 +84,12 @@ namespace CherryCollector.Systems.Capture
                 .Shot(754, "gameover")
                 .Do(757, CompleteAllLevels)
                 .Do(758, game => game.ChangeState(new WinState(game.Font)))
-                .Shot(762, "win");
+                .Shot(762, "win")
+                // Sprint 5 screens: settings and the key bindings (opened from the start menu, which they return to)
+                .Do(764, game => game.ChangeState(new SettingsState(game.Font, new StartState(game.Font))))
+                .Shot(768, "settings")
+                .Do(770, game => game.ChangeState(new ControlsState(game.Font, new StartState(game.Font))))
+                .Shot(774, "controls");
         }
 
         // A save with five levels unlocked and some bests: level 1 and 4 will be beaten by the tour, level 2 not

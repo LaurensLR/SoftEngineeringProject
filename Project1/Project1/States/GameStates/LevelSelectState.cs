@@ -47,6 +47,7 @@ namespace CherryCollector.States.GameStates
         private readonly MenuNavigator _navigator;
         private SaveData _save = new SaveData(); // replaced by the real progress on the first Update
         private int _lastHovered = -1;
+        private bool _mouseSeen; // false until the first Update
 
         public LevelSelectState(SpriteFont font, int levelCount)
         {
@@ -95,8 +96,10 @@ namespace CherryCollector.States.GameStates
 
             bool backClicked = _backButton.IsClicked(context.ScaleMatrix, context.Events);
             if (_backButton.IsHovered) hovered = _levelCount;
-            if (hovered != _lastHovered && hovered >= 0) _navigator.Select(hovered);
+            // A mouse that already rests on a row when the screen appears does not move the selection
+            if (_mouseSeen && hovered != _lastHovered && hovered >= 0) _navigator.Select(hovered);
             _lastHovered = hovered;
+            _mouseSeen = true;
 
             if (backClicked)
             {
@@ -106,7 +109,9 @@ namespace CherryCollector.States.GameStates
 
             if (input.Confirm)
             {
-                if (_navigator.Selected >= _levelCount) GoBack(context);
+                bool onBack = _navigator.Selected >= _levelCount;
+                context.Events.Publish(new ButtonClicked(onBack ? "BACK" : $"LEVEL {_navigator.Selected + 1}")); // same click sound as the mouse
+                if (onBack) GoBack(context);
                 else context.StartGameAt(_navigator.Selected + 1);
             }
         }

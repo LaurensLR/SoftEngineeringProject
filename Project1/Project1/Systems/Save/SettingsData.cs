@@ -8,8 +8,8 @@ namespace CherryCollector.Systems.Save
     ///   The values of GameSettings that the player keeps between sessions (hardcore is picked
     ///   per game on the start menu, so it is not saved). ApplyTo copies them into the running
     ///   GameSettings at start-up, CopyFrom takes them back before a save.
-    ///   KeyBindings is a placeholder for key rebinding (action name to key name); nothing
-    ///   reads it yet.
+    ///   KeyBindings holds the rebound keys (action name to comma separated key names, see
+    ///   InputBindings.ToSaved); an empty map means the standard keys.
     /// </summary>
     public class SettingsData
     {
@@ -20,7 +20,7 @@ namespace CherryCollector.Systems.Save
         public bool ReduceMotion { get; set; }
         public bool ShowTimer { get; set; } = true;
 
-        /// <summary>Placeholder for key rebinding: action name to key name.</summary>
+        /// <summary>Key bindings: action name to comma separated key names, e.g. "Left" to "Left,A".</summary>
         public Dictionary<string, string> KeyBindings { get; set; } = new();
 
         /// <summary>Puts these values into the running settings (their setters clamp the volumes).</summary>

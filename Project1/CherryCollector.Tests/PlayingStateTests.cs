@@ -8,6 +8,7 @@ using CherryCollector.Systems.Input;
 using CherryCollector.Systems.Save;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.Tests
 {
@@ -27,7 +28,7 @@ namespace CherryCollector.Tests
             Hero = TestWorld.CreateHero(_input, Levels, new Vector2(100, 100), events: Events);
             UI = new UIManager(null, Hero, Levels, Settings, Stats);
             SaveStore = new InMemorySaveStore();
-            Progress = new ProgressTracker(Events, SaveStore, Settings, Stats);
+            Progress = new ProgressTracker(Events, SaveStore, Settings, Stats, Bindings);
             Particles = new ParticleSystem(Events);
         }
 
@@ -53,6 +54,10 @@ namespace CherryCollector.Tests
         public IEventBus Events { get; }
         public GameStats Stats { get; }
         public InputState Input { get; set; }
+        public InputBindings Bindings { get; } = InputBindings.Default;
+
+        /// <summary>The key that "went down" this frame (the CONTROLS screen reads it); null = none.</summary>
+        public Keys? PressedKey { get; set; }
 
         /// <summary>0 (the default) = no fades, the next level starts at once.</summary>
         public float FadeSeconds { get; set; }
