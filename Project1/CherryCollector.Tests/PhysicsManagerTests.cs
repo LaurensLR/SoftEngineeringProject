@@ -14,14 +14,14 @@ namespace CherryCollector.Tests
 
         public PhysicsManagerTests()
         {
-            _body = new TestBody { InputReader = _input, Position = new Vector2(100, TestWorld.StandingY) };
+            _body = new TestBody { Position = new Vector2(100, TestWorld.StandingY) };
             _world = TestWorld.Floor(0, 800);
         }
 
         private void Step(int frames = 1)
         {
             for (int i = 0; i < frames; i++)
-                _physics.Update(_body, _world, TestWorld.Frame());
+                _physics.Update(_body, _input.ReadInput(), _world, TestWorld.Frame());
         }
 
         private void Settle() => Step(30);

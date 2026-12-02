@@ -1,6 +1,7 @@
 ﻿using CherryCollector.Core;
 using CherryCollector.Entities.Base;
 using CherryCollector.Entities.World;
+using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System.Collections.Generic;
@@ -19,6 +20,8 @@ namespace CherryCollector.Levels
     ///     • "Are all cherries collected?" (not manual LINQ queries)  
     ///   This hides implementation details from game state code.   
     ///   DESIGN PATTERNS APPLIED:    
+    ///   [OBSERVER PATTERN]
+    ///   Publishes LevelStarted and DoorOpened (last cherry taken) on the event bus.
     ///   [FACADE PATTERN]   
     ///   LevelManager provides a simplified interface to the level subsystem
     ///   [MEDIATOR PATTERN]   
@@ -56,13 +59,17 @@ namespace CherryCollector.Levels
         private readonly Level _levelData;
         private int _currentLevelIndex = 0;
         private int _cherriesTotal; // cherries are removed once collected, so remember the starting count
+        private readonly IEventBus _events;
+        private bool _doorOpenedPublished;
 
         // The list of all active objects in the current level
         public List<IGameObject> CurrentLevelObjects => _levelData.LevelObjects;
 
-        public LevelManager(LevelObjectFactory factory, ILevelRepository repository)
+        /// <param name="events">Where LevelStarted and DoorOpened are published; null = nobody listens.</param>
+        public LevelManager(LevelObjectFactory factory, ILevelRepository repository, IEventBus events = null)
         {
             _factory = factory;
+            _events = events;
             _levelData = new Level(_factory, this, repository);
             CountCherries();
         }
@@ -129,8 +136,7 @@ namespace CherryCollector.Levels
                 _currentLevelIndex = 0;
             }
 
-            _levelData.LoadLevel(_currentLevelIndex);
-            CountCherries();
+            LoadCurrentLevel();
         }
 
 
@@ -142,8 +148,15 @@ namespace CherryCollector.Levels
         public void NextLevel()
         {
             _currentLevelIndex++;
+            LoadCurrentLevel();
+        }
+
+        private void LoadCurrentLevel()
+        {
             _levelData.LoadLevel(_currentLevelIndex);
             CountCherries();
+            _doorOpenedPublished = false;
+            _events?.Publish(new LevelStarted(CurrentLevelNumber));
         }
 
         public void Update(GameTime gameTime)
@@ -157,6 +170,13 @@ namespace CherryCollector.Levels
             }
 
             _levelData.LevelObjects.RemoveAll(o => (o is Cherry c && c.IsCollected) || (o is Enemy e && e.IsDead));
+
+            // The door opens when the last cherry is gone (announced once per level)
+            if (!_doorOpenedPublished && _cherriesTotal > 0 && AllCherriesCollected())
+            {
+                _doorOpenedPublished = true;
+                _events?.Publish(new DoorOpened(CurrentLevelNumber));
+            }
         }
 
         public void Draw(SpriteBatch spriteBatch)

@@ -2,6 +2,7 @@
 using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.Systems;
+using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 
@@ -9,15 +10,27 @@ namespace CherryCollector.Tests
 {
     /// <summary>
     /// Test double for IInputReader (Strategy pattern): the test sets the input directly.
-    /// X = move (-1/0/1), Y greater than 0 = jump held.
+    /// The test sets move (-1/0/1) and jump held; like a real reader it reports JumpPressed
+    /// only on the first read after the jump went down, so read it once per frame.
     /// </summary>
     public class FakeInput : IInputReader
     {
-        public Vector2 Value { get; set; }
+        private float _move;
+        private bool _jump;
+        private bool _wasJump;
 
-        public Vector2 ReadInput() => Value;
+        public void Set(float x, bool jump)
+        {
+            _move = x;
+            _jump = jump;
+        }
 
-        public void Set(float x, bool jump) => Value = new Vector2(x, jump ? 1 : 0);
+        public InputState ReadInput()
+        {
+            bool pressed = _jump && !_wasJump;
+            _wasJump = _jump;
+            return new InputState(_move, _jump, pressed);
+        }
     }
 
     /// <summary>Plain IMovable so PhysicsManager can be tested without a Hero.</summary>
@@ -25,7 +38,6 @@ namespace CherryCollector.Tests
     {
         public Vector2 Position { get; set; }
         public Vector2 Speed { get; set; } = new Vector2(150f, 0);
-        public IInputReader InputReader { get; set; }
         public int Width => 26;
         public int Height => 28;
     }
@@ -74,10 +86,10 @@ namespace CherryCollector.Tests
             return level;
         }
 
-        public static Hero CreateHero(FakeInput input, LevelManager level, Vector2 position, GameSettings settings = null)
+        public static Hero CreateHero(FakeInput input, LevelManager level, Vector2 position, GameSettings settings = null, IEventBus events = null)
         {
             var hero = new Hero(null, null, null, null, input, level, new CollisionManager(), new PhysicsManager(),
-                settings ?? new GameSettings());
+                settings ?? new GameSettings(), events ?? new GameEvents());
             hero.Reset(position);
             return hero;
         }

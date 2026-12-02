@@ -3,6 +3,7 @@ using CherryCollector.Entities.Base;
 using CherryCollector.Levels;
 using CherryCollector.States.HeroStates;
 using CherryCollector.Systems;
+using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -30,7 +31,9 @@ namespace CherryCollector.Entities.World
     ///     • PhysicsManager: Handles gravity, velocity, collision resolution (private;
     ///       states use ApplyPhysics()/StopJump())
     ///     • AnimationManager: Manages sprite animations (idle, walk, hurt, death)  
-    ///     • IInputReader: Abstracts player input (keyboard, gamepad, etc.)      
+    ///     • IInputReader: Abstracts player input (keyboard, gamepad, etc.); read once per
+    ///       Update into an InputState that NormalState and PhysicsManager use
+    ///     • IEventBus: Hero publishes EnemyStomped, HeroHurt, HeroDied, HeroJumped, HeroLanded
     ///     • CollisionManager: Detects collisions with world objects     
     ///     • LevelManager: Provides access to current level objects (private)
     ///     • GameSettings: Provides MaxLives (normal or hardcore)  
@@ -43,10 +46,13 @@ namespace CherryCollector.Entities.World
     ///   [OBSERVER PATTERN]  
     /// Hero publishes events that other objects subscribe to:     
     ///  • LivesChanged: UIManager subscribes to update HUD display     
-    ///     • Died: Game1 subscribes to trigger GameOverState
+    ///     • Died: raised when the lives reach 0
+    ///     • The same facts also go to the IEventBus (EnemyStomped, HeroHurt, HeroDied,
+    ///       HeroJumped, HeroLanded), so sound, particles and stats can listen without
+    ///       Hero knowing them
     ///   [STRATEGY PATTERN]    
     ///   IInputReader allows swapping input methods without changing Hero code.     
-    ///   KeyBoardReader is the current strategy; others can be added.  
+    ///   In the game it is a PolledInput around keyboard + gamepad; capture mode uses a script.
     ///   [DELEGATION PATTERN] 
     ///   Hero delegates responsibilities to specialized managers: 
     ///     • Physics → PhysicsManager     
@@ -73,7 +79,10 @@ namespace CherryCollector.Entities.World
 
         public Vector2 Position { get; private set; }
         public Vector2 Speed { get; private set; }
-        public IInputReader InputReader { get; }
+        private readonly IInputReader _inputReader;
+
+        /// <summary>The input of the current frame, read once at the start of Update (movement for NormalState and animation).</summary>
+        public InputState Input { get; private set; }
 
         // IMovable lets PhysicsManager write the position; nobody else can through Hero's public API
         Vector2 IMovable.Position
@@ -98,6 +107,7 @@ namespace CherryCollector.Entities.World
         private readonly LevelManager _levelManager;
         private readonly CollisionManager _collisionManager;
         private readonly GameSettings _settings;
+        private readonly IEventBus _events;
 
         /// <summary>Current velocity (read-only view of the physics state).</summary>
         public Vector2 Velocity => _physicsManager.Velocity;
@@ -118,6 +128,7 @@ namespace CherryCollector.Entities.World
                 if (_lives <= 0)
                 {
                     Died?.Invoke(this, EventArgs.Empty);
+                    _events.Publish(new HeroDied());
                 }
             }
         }
@@ -126,11 +137,13 @@ namespace CherryCollector.Entities.World
         private bool _wasFalling; // falling when this frame's collisions started (see IsStomping)
         private const float StompTolerance = 6f;
         private const float HurtCooldown = 1.0f;
+        private const int FallOutDepth = 1520; // below the level's bottom; y 2000 for a one-screen (480 px) level
 
 
-        public Hero(Texture2D walk, Texture2D idle, Texture2D hurt, Texture2D death, IInputReader input, LevelManager levelManager, CollisionManager collisionManager, PhysicsManager physicsManager, GameSettings settings)
+        public Hero(Texture2D walk, Texture2D idle, Texture2D hurt, Texture2D death, IInputReader input, LevelManager levelManager, CollisionManager collisionManager, PhysicsManager physicsManager, GameSettings settings, IEventBus events)
         {
-            InputReader = input;
+            _inputReader = input;
+            _events = events;
             _levelManager = levelManager;
             _collisionManager = collisionManager;
             _physicsManager = physicsManager;
@@ -159,7 +172,10 @@ namespace CherryCollector.Entities.World
         public void ApplyPhysics(GameTime gameTime)
         {
             _physicsManager.WorldWidth = _levelManager.LevelWidth; // the hero may walk to the level's edge, not the screen's
-            _physicsManager.Update(this, _levelManager.CurrentLevelObjects, gameTime);
+            _physicsManager.Update(this, Input, _levelManager.CurrentLevelObjects, gameTime);
+
+            if (_physicsManager.JumpedThisUpdate) _events.Publish(new HeroJumped(Position));
+            if (_physicsManager.LandedThisUpdate) _events.Publish(new HeroLanded(Position));
         }
 
         /// <summary>Cuts a rising jump short (called by DeadState).</summary>
@@ -176,6 +192,7 @@ namespace CherryCollector.Entities.World
 
         public void Update(GameTime gameTime)
         {
+            Input = _inputReader.ReadInput(); // once per frame: the pressed fields are edges
             _previousBottom = Position.Y + Height;
             _currentState.Update(this, gameTime);
 
@@ -188,8 +205,9 @@ namespace CherryCollector.Entities.World
             if (_hurtTimer > 0)
                 _hurtTimer -= (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-            // Falling out of the world is fatal: lives go to 0 so PlayingState shows game over
-            if (Position.Y > 2000 && !(_currentState is DeadState))
+            // Falling out of the world is fatal: lives go to 0 so PlayingState shows game over.
+            // Measured from the level's bottom, so a level of any height works.
+            if (Position.Y > _levelManager.LevelHeight + FallOutDepth && !(_currentState is DeadState))
             {
                 Lives = 0;
                 SetState(new DeadState());
@@ -207,6 +225,7 @@ namespace CherryCollector.Entities.World
                 if (IsStomping(enemy))
                 {
                     enemy.Kill();
+                    _events.Publish(new EnemyStomped(enemy.Position));
                     _physicsManager.ApplyStompBounce();
                     return;
                 }
@@ -250,6 +269,7 @@ namespace CherryCollector.Entities.World
         {
             Lives--;
             _hurtTimer = HurtCooldown;
+            _events.Publish(new HeroHurt(Lives));
 
             if (Lives <= 0) SetState(new DeadState());
             else

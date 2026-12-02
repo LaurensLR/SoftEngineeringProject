@@ -6,7 +6,8 @@ reach the next level. The game has three levels, a start menu, a pause menu, gam
 hardcore mode with one life.
 
 The assembly is called `CherryCollector`. The code is written to show SOLID principles and design patterns (see
-[Design patterns](#design-patterns)), and [BACKLOG.md](BACKLOG.md) holds the plan for what comes next.
+[Design patterns](#design-patterns) and [docs/architecture.md](docs/architecture.md) for the class diagram), and
+[BACKLOG.md](BACKLOG.md) holds the plan for what comes next.
 
 ## Controls
 
@@ -18,6 +19,7 @@ The assembly is called `CherryCollector`. The code is written to show SOLID prin
 | Quit from the start menu | Esc |
 | Toggle windowed / fullscreen | F11 or Alt+Enter |
 | Menu buttons | Mouse click |
+| Gamepad (works at the same time as the keyboard) | Left stick or d-pad moves, A jumps, Start pauses, B goes back |
 
 Rules in short:
 
@@ -39,7 +41,7 @@ pipeline, so it needs an internet connection once. The game starts fullscreen; p
 
 ## How to test
 
-Unit tests (xUnit) cover physics, the hero, levels and level loading, snails, the camera, settings and screen scaling. They need no window:
+Unit tests (xUnit) cover physics, the hero, levels and level loading, snails, the camera, settings, screen scaling, the input readers, the event bus and `PlayingState` (driven with a fake `IGameContext`). They need no window:
 
     dotnet test Project1/Project1.sln
 
@@ -66,15 +68,17 @@ starts normally.
 
 | Pattern | Where |
 |---|---|
-| **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state). `IHeroState` with `NormalState` and `DeadState` for the hero. |
+| **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state; states get an `IGameContext`, never `Game1`). `IHeroState` with `NormalState` and `DeadState` for the hero. |
 | **Factory** (with a registry) | `LevelObjectFactory` keeps a `Dictionary<char, Func<Vector2, IWorldQuery, IGameObject>>` and knows no object types itself. `DefaultObjects.Register` (called from Game1) links `#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat to their creators; unknown characters are ignored. `P` is the hero spawn and creates no object. A new object type is one `Register` line. |
 | **Repository** | `ILevelRepository` is the source of level maps; `Level` only parses what it gets. `FileLevelRepository` reads `Content/Levels/levelN.txt` (sorted by number), `InMemoryLevelRepository` is used in the tests. |
 | **Camera** | `Camera2D` follows the hero with a lerp and is clamped to the level size (taken from the map, not from a screen constant). `PlayingState` draws the world with camera matrix * screen scale and the HUD with the screen scale only, so the HUD stays fixed. A level smaller than the screen is centered. |
-| **Observer** | `Hero` raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
-| **Strategy** | `IInputReader` with `KeyBoardReader` and `ScriptedInputReader` (capture mode). Game1 also has two reset strategies (`ResetGame`, `RestartLevel`). |
+| **Observer** | Event bus: `IEventBus` / `GameEvents` with typed events (`CherryCollected`, `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroJumped`, `HeroLanded`, `LevelStarted`, `LevelCompleted`, `DoorOpened`, `ButtonClicked`, `GameStarted`). Entities publish; `GameStats` (deaths, hits, cherries, time per level) is the first subscriber, sound and particles come later. `Hero` also raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
+| **Strategy** | `IInputReader` with `KeyBoardReader` (keys from `InputBindings`), `GamePadReader` and `ScriptedInputReader` (capture mode). Game1 also has two reset strategies (`ResetGame`, `RestartLevel`). |
+| **Command** | `InputState` (move, jump held/pressed, pause, menu up/down, confirm, back) is the device-free command that Hero, `PhysicsManager` and the states consume; nobody outside the readers reads `Keyboard`. |
+| **Composite** | `CompositeInputReader` merges keyboard and gamepad into one `IInputReader`; `PolledInput` reads it once per frame so the "pressed" edges are seen by everyone. |
 | **Template Method** | `Enemy` is the abstract base (shared drawing, animation, kill), `Snail` and `Bat` supply their own behaviour. |
-| **Facade / Mediator** | `LevelManager` gives the states one simple API over the level (cherries, doors, spawn point) and implements `IWorldQuery`. |
-| **Dependency Injection** | Game1 builds everything and injects it: the `Hero` gets its input reader, managers and `GameSettings`; snails get an `IWorldQuery` through the factory. |
+| **Facade / Mediator** | `LevelManager` gives the states one simple API over the level (cherries, doors, spawn point) and implements `IWorldQuery`. `IGameContext` (implemented by `Game1`) is the narrow interface through which states reach the hero, levels, HUD, camera, events and input. |
+| **Dependency Injection** | Game1 builds everything and injects it: the `Hero` gets its input reader, managers, `GameSettings` and the event bus; snails get an `IWorldQuery` through the factory. |
 | **Component / Manager** | `PhysicsManager`, `CollisionManager` and `AnimationManager` hold one concern each; Hero and enemies delegate to them. |
 | **Composite interfaces** | `IGameObject` combines `ICollidable`, `IUpdatable` and `IDrawable` (interface segregation). |
 
@@ -92,14 +96,17 @@ itself stays unchanged.
 ## Project layout
 
     Project1/Project1/                the game (CherryCollector.csproj)
-      Core/                           interfaces: IGameObject, ICollidable, IMovable, IWorldQuery ...
+      Core/                           interfaces: IGameObject, ICollidable, IMovable, IWorldQuery, IGameContext ...
       Entities/                       Hero, Door, Cherry, Spike, Tile, Enemy, Snail, Bat
       Levels/                         ILevelRepository (File/InMemory), Level, LevelObjectFactory, DefaultObjects, LevelManager
       States/                         game states and hero states
-      Systems/                        physics, collision, camera, animation, UI, input, settings, capture mode
+      Systems/                        physics, collision, camera, animation, UI, settings, capture mode
+      Systems/Input/                  InputState, readers (keyboard, gamepad, scripted, composite), InputBindings
+      Systems/Events/                 event bus, event types, GameStats
       Content/                        textures and font (built by the MonoGame content pipeline)
       Content/Levels/                 level1.txt, level2.txt ... (plain files, copied to the output) and the map legend
     Project1/CherryCollector.Tests/   xUnit tests
+    docs/architecture.md              class diagram with the patterns labelled
     Resources/                        original asset downloads with their license texts
 
 ## Credits

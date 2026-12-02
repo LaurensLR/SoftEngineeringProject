@@ -1,7 +1,7 @@
-﻿using CherryCollector;
+﻿using CherryCollector.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using CherryCollector.States.GameStates;
+using CherryCollector.Systems.Events;
 
 namespace CherryCollector.States.GameStates
 {
@@ -19,10 +19,12 @@ namespace CherryCollector.States.GameStates
     ///   This state encapsulates ALL gameplay logic. Game1 doesn't know about
     ///   collision checking, level progression, or death handling - PlayingState   
     ///   handles it all.       
+    ///   [OBSERVER PATTERN]
+    ///   Publishes LevelCompleted on the event bus; it never calls sound or stats itself.
     ///   [MEDIATOR PATTERN]   
     ///   PlayingState acts as a mediator between systems:     
     ///     - Doesn't inspect the doors directly      
-    ///     - Asks LevelManager.CheckLevelCompletion(game.Hero.Bounds) instead    
+    ///     - Asks LevelManager.CheckLevelCompletion(context.Hero.Bounds) instead    
     ///   This decouples PlayingState from internal level implementation.    
     ///   SOLID PRINCIPLES APPLIED:      
     ///   [S] Single Responsibility Principle (SRP):
@@ -41,88 +43,76 @@ namespace CherryCollector.States.GameStates
         /// </summary>
         public PlayingState() { }
 
-        // EDGE DETECTION - pause toggles on key press, not while held
-        private bool _pauseWasDown = PauseState.IsPauseKeyDown();
-
-        /// <summary>
-        /// Called by PauseState when returning here, so a still-held Esc/P
-        /// does not immediately re-open the pause menu.
-        /// </summary>
-        public void SyncInput()
-        {
-            _pauseWasDown = PauseState.IsPauseKeyDown();
-        }
-
         /// <summary>
         /// Main gameplay update loop. Coordinates all game systems.
         /// </summary>
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
-            // PAUSE: open on key press edge; the same instance is resumed later
-            bool pauseDown = PauseState.IsPauseKeyDown();
-            bool pausePressed = pauseDown && !_pauseWasDown;
-            _pauseWasDown = pauseDown;
-            if (pausePressed)
+            // PAUSE: open on the key press (an edge in InputState); the same instance is resumed later
+            if (context.Input.PausePressed)
             {
-                game.SetGameState(new PauseState(game.Font, this));
+                context.ChangeState(new PauseState(context.Font, this));
                 return;
             }
 
             // Update all game systems
-            game.LevelManager.Update(gameTime);  // Enemies, collectibles
-            game.Hero.Update(gameTime);          // Player physics, state
-            game.UiManager.Update(gameTime);       // HUD messages
-            game.Camera.Follow(game.Hero.Bounds.Center.ToVector2(), (float)gameTime.ElapsedGameTime.TotalSeconds);
+            context.Levels.Update(gameTime);  // Enemies, collectibles
+            context.Hero.Update(gameTime);          // Player physics, state
+            context.UI.Update(gameTime);       // HUD messages
+            context.Camera.Follow(context.Hero.Bounds.Center.ToVector2(), (float)gameTime.ElapsedGameTime.TotalSeconds);
+            context.Stats.Tick((float)gameTime.ElapsedGameTime.TotalSeconds);
 
             // DEATH CHECK: Wait for death animation to finish before transitioning
-            if (game.Hero.Lives <= 0)
+            if (context.Hero.Lives <= 0)
             {
-                if (game.Hero.AnimationManager.CurrentAnimation.IsFinished)
+                if (context.Hero.AnimationManager.CurrentAnimation.IsFinished)
                 {
-                    game.SetGameState(new GameOverState(game.Font));
+                    context.ChangeState(new GameOverState(context.Font));
                 }
                 return; // Don't check win conditions if dead
             }
 
             // WIN CHECK: SRP/MEDIATOR - Ask LevelManager, don't inspect door directly
-            if (game.LevelManager.CheckLevelCompletion(game.Hero.Bounds))
+            if (context.Levels.CheckLevelCompletion(context.Hero.Bounds))
             {
-                if (game.LevelManager.HasMoreLevels())
+                context.Events.Publish(new LevelCompleted(context.Levels.CurrentLevelNumber));
+
+                if (context.Levels.HasMoreLevels())
                 {
                     // Progress to next level
-                    game.LevelManager.NextLevel();
-                    game.Hero.Respawn(game.LevelManager.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
-                    game.FocusCameraOnHero();                        // new level size, camera starts on the hero
-                    game.UiManager.ShowLevelIntro();
+                    context.Levels.NextLevel();
+                    context.Hero.Respawn(context.Levels.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
+                    context.FocusCameraOnHero();                        // new level size, camera starts on the hero
+                    context.UI.ShowLevelIntro();
                 }
                 else
                 {
                     // All levels complete - victory!
-                    game.SetGameState(new WinState(game.Font));
+                    context.ChangeState(new WinState(context.Font));
                 }
             }
             // LOCKED DOOR: Player at door but hasn't collected all cherries
-            else if (game.LevelManager.IsPlayerAtLockedDoor(game.Hero.Bounds))
+            else if (context.Levels.IsPlayerAtLockedDoor(context.Hero.Bounds))
             {
-                game.UiManager.DisplayMessage("COLLECT ALL CHERRIES TO EXIT!", 1.5f);
+                context.UI.DisplayMessage("COLLECT ALL CHERRIES TO EXIT!", 1.5f);
             }
         }
 
         /// <summary>
         /// Renders all gameplay elements: level and hero scrolled by the camera, then the fixed HUD.
         /// </summary>
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             // Game1 has already begun the batch with ViewTransform. Restart it with the
             // camera for the world, then back to ViewTransform so the HUD does not scroll.
             spriteBatch.End();
-            spriteBatch.Begin(transformMatrix: game.Camera.GetMatrix() * game.ViewTransform);
-            game.LevelManager.Draw(spriteBatch);  // Tiles, enemies, items
-            game.Hero.Draw(spriteBatch);        // Player character
+            spriteBatch.Begin(transformMatrix: context.Camera.GetMatrix() * context.ViewTransform);
+            context.Levels.Draw(spriteBatch);  // Tiles, enemies, items
+            context.Hero.Draw(spriteBatch);        // Player character
             spriteBatch.End();
 
-            spriteBatch.Begin(transformMatrix: game.ViewTransform);
-            game.UiManager.Draw(spriteBatch);      // Lives counter, messages
+            spriteBatch.Begin(transformMatrix: context.ViewTransform);
+            context.UI.Draw(spriteBatch);      // Lives counter, messages
         }
     }
 }

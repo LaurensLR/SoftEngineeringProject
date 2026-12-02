@@ -1,9 +1,11 @@
 ﻿using System;
+using CherryCollector.Core;
 using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.States.GameStates;
 using CherryCollector.Systems;
 using CherryCollector.Systems.Capture;
+using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -21,7 +23,8 @@ namespace CherryCollector
     ///     1. Creates and manages all core systems (Physics, Collision, UI, Level)  
     ///     2. Delegates update/draw to the current IGameState  
     ///  3. Handles screen scaling for resolution independence
-    ///   4. Provides state transition methods (SetGameState, ResetGame, etc.)   
+    ///   4. Provides state transition methods (ChangeState, ResetGame, etc.)   
+    ///   5. Implements IGameContext, the narrow view of the game that states use
     ///   DESIGN PATTERNS APPLIED:     
     ///   [STATE PATTERN] 
     ///   The game uses IGameState to manage different screens:     
@@ -37,7 +40,9 @@ namespace CherryCollector
     ///   [DEPENDENCY INJECTION]
     ///   Game1 creates all dependencies and "injects" them into objects:  
     ///     - Hero receives: InputReader, LevelManager, CollisionManager, Physics   
-    ///     - States receive: Game1 reference (to access Hero, LevelManager, etc.)  
+    ///     - States receive: an IGameContext (Game1 behind an interface), never Game1 itself
+    ///     - Hero, cherries and LevelManager receive the event bus (OBSERVER: they publish,
+    ///       GameStats listens)
     ///   This makes testing easier and reduces coupling.          
     ///   [STRATEGY PATTERN]        
     ///   ResetGame() vs RestartLevel() - two different reset strategies:    
@@ -50,7 +55,8 @@ namespace CherryCollector
     ///       modification. Adding a PauseState doesn't require changing Update().  
     ///   [D] Dependency Inversion Principle (DIP):        
     ///       Game1 depends on abstractions (IGameState, IInputReader) not  
-    ///       concrete implementations. Easy to swap KeyBoardReader for GamePad.   
+    ///       concrete implementations. The input is a PolledInput around a CompositeInputReader
+    ///       (keyboard + gamepad), read once per frame; capture mode swaps in the script.   
     ///   [S] Single Responsibility Principle (SRP):   
     ///     Game1 orchestrates, but delegates actual work to specialized classes: 
     ///       - Physics → PhysicsManager   
@@ -67,18 +73,28 @@ namespace CherryCollector
     ///   (PlayingState draws it with Camera matrix * ViewTransform); the HUD and menus are
     ///   drawn with ViewTransform only, so they stay fixed on screen.
     /// </summary>
-    public class Game1 : Game
+    public class Game1 : Game, IGameContext
     {
         // MONOGAME CORE OBJECTS
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
 
-        // GAME OBJECTS - Public for state access (DI pattern)
+        // GAME OBJECTS - exposed to the states through IGameContext (DI pattern)
         public Hero Hero { get; private set; }
-        public LevelManager LevelManager { get; private set; }
-        public UIManager UiManager { get; private set; }
+        public LevelManager Levels { get; private set; }
+        public UIManager UI { get; private set; }
         public SpriteFont Font { get; private set; }
         public GameSettings Settings { get; } = new GameSettings(); // menu options, e.g. hardcore
+
+        /// <summary>OBSERVER: everything that happens in the game is published here.</summary>
+        public IEventBus Events { get; } = new GameEvents();
+
+        /// <summary>Counts deaths, cherries and time per level by listening to Events.</summary>
+        public GameStats Stats { get; }
+
+        /// <summary>The input of this frame; the real reader is read once per Update.</summary>
+        public InputState Input => _input.Current;
+        private PolledInput _input;
 
         // STATE PATTERN - Current game state (menu, playing, gameover, win)
         private IGameState _currentState;
@@ -113,6 +129,7 @@ namespace CherryCollector
         /// </param>
         public Game1(CaptureOptions capture)
         {
+            Stats = new GameStats(Events);
             _graphics = new GraphicsDeviceManager(this);
             Content.RootDirectory = "Content";
             Window.Title = "Cherry dungeons";
@@ -206,28 +223,31 @@ namespace CherryCollector
             Font = Content.Load<SpriteFont>("font");
 
             // Create factory and managers (FACTORY PATTERN for level objects)
-            var factory = DefaultObjects.CreateFactory(new LevelTextures(tile, spike, cherry, door, snail, bat));
-            LevelManager = new LevelManager(factory, new FileLevelRepository());
+            var factory = DefaultObjects.CreateFactory(new LevelTextures(tile, spike, cherry, door, snail, bat), Events);
+            Levels = new LevelManager(factory, new FileLevelRepository(), Events);
             var collisionManager = new CollisionManager();
             var physicsManager = new PhysicsManager();
 
-            // Create input strategy (STRATEGY PATTERN - keyboard, or the script in capture mode)
-            IInputReader input = _capture != null ? _capture.Input : new KeyBoardReader();
+            // Create input strategy (STRATEGY + COMPOSITE: keyboard and gamepad together, or the script in capture mode)
+            IInputReader reader = _capture != null
+                ? _capture.Input
+                : new CompositeInputReader(new KeyBoardReader(InputBindings.Default), new GamePadReader());
+            _input = new PolledInput(reader);
 
             // Create hero with all dependencies injected
-            Hero = new Hero(walk, idle, hurt, death, input, LevelManager, collisionManager, physicsManager, Settings);
-            UiManager = new UIManager(Font, Hero, LevelManager);
+            Hero = new Hero(walk, idle, hurt, death, _input, Levels, collisionManager, physicsManager, Settings, Events);
+            UI = new UIManager(Font, Hero, Levels);
             FocusCameraOnHero();
 
             // STATE PATTERN: Start with menu screen
-            SetGameState(new StartState(Font));
+            ChangeState(new StartState(Font));
         }
 
         /// <summary>
         /// STATE PATTERN: Switches the current game state.
         /// This single method controls all screen transitions.
         /// </summary>
-        public void SetGameState(IGameState newState)
+        public void ChangeState(IGameState newState)
         {
             _currentState = newState;
         }
@@ -238,11 +258,12 @@ namespace CherryCollector
         /// </summary>
         public void ResetGame()
         {
-            LevelManager.ResetLevel(true);  // true = go back to level 0
-            Hero.Reset(LevelManager.SpawnPoint);
+            Events.Publish(new GameStarted()); // before the level loads, so GameStats clears first
+            Levels.ResetLevel(true);  // true = go back to level 0
+            Hero.Reset(Levels.SpawnPoint);
             FocusCameraOnHero();
-            UiManager.ShowLevelIntro();
-            SetGameState(new PlayingState());
+            UI.ShowLevelIntro();
+            ChangeState(new PlayingState());
         }
 
         /// <summary>
@@ -252,7 +273,7 @@ namespace CherryCollector
         /// </summary>
         public void FocusCameraOnHero()
         {
-            Camera.SetLevelSize(LevelManager.LevelWidth, LevelManager.LevelHeight);
+            Camera.SetLevelSize(Levels.LevelWidth, Levels.LevelHeight);
             Camera.Snap(Hero.Bounds.Center.ToVector2());
         }
 
@@ -262,11 +283,11 @@ namespace CherryCollector
         /// </summary>
         public void RestartLevel()
         {
-            LevelManager.ResetLevel(false); // false = stay on current level
-            Hero.Reset(LevelManager.SpawnPoint);
+            Levels.ResetLevel(false); // false = stay on current level
+            Hero.Reset(Levels.SpawnPoint);
             FocusCameraOnHero();
-            UiManager.ShowLevelIntro();
-            SetGameState(new PlayingState());
+            UI.ShowLevelIntro();
+            ChangeState(new PlayingState());
         }
 
         /// <summary>
@@ -285,7 +306,9 @@ namespace CherryCollector
             // Capture mode: one Update per Draw, so every screenshot shows its own frame
             if (_capture == null || _capture.BeginFrame(this))
             {
-                // Esc is handled per state (pause in PlayingState, quit in StartState)
+                // One input read per frame; Esc is handled per state (pause in PlayingState, quit in StartState)
+                _input.Poll();
+
                 // STATE PATTERN: Delegate update to current state
                 // Game1 doesn't know or care WHAT the state is doing
                 _currentState.Update(this, gameTime);
@@ -296,7 +319,7 @@ namespace CherryCollector
 
         /// <summary>
         /// Draw: Called after Update. Renders the game with scaling applied.
-        /// Passes 'this' to state for dependency access.
+        /// Passes 'this' (as IGameContext) to the state for dependency access.
         /// </summary>
         protected override void Draw(GameTime gameTime)
         {

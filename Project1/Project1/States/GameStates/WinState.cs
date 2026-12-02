@@ -1,4 +1,4 @@
-﻿using CherryCollector;
+﻿using CherryCollector.Core;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -42,25 +42,25 @@ namespace CherryCollector.States.GameStates
             _quitButton = new Button(new Rectangle(325, 280, 150, 40), "QUIT", font, Color.White);
         }
 
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
-            if (_menuButton.IsClicked(game.ScaleMatrix))
+            if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
             {
                 // Going back to the menu implies a full reset next time we play.
-                game.SetGameState(new StartState(game.Font));
+                context.ChangeState(new StartState(context.Font));
             }
 
-            if (_quitButton.IsClicked(game.ScaleMatrix))
+            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.Exit();
+                context.Exit();
             }
         }
 
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             spriteBatch.DrawString(_font, "YOU WIN!", new Vector2(355, 150), Color.Gold);
 
-            string summary = $"ALL {game.LevelManager.LevelCount} LEVELS CLEARED";
+            string summary = $"ALL {context.Levels.LevelCount} LEVELS CLEARED";
             Vector2 summarySize = _font.MeasureString(summary);
             spriteBatch.DrawString(_font, summary, new Vector2(400 - summarySize.X / 2, 185), Color.White);
 

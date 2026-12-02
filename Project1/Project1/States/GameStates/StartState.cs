@@ -1,7 +1,7 @@
-﻿using CherryCollector.UI;
+﻿using CherryCollector.Core;
+using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.States.GameStates
 {
@@ -41,7 +41,6 @@ namespace CherryCollector.States.GameStates
 
         // DEBOUNCE - Prevents accidental clicks during state transitions
         private float _inputDelay = 0.5f;
-        private bool _escWasDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
 
         /// <summary>
         /// Creates the menu state with all UI buttons.
@@ -59,15 +58,12 @@ namespace CherryCollector.States.GameStates
         /// <summary>
         /// Updates menu state: handles button clicks with debounce protection.
         /// </summary>
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
-            // ESC on the main menu quits (edge detected, so a held key from a previous screen is ignored)
-            bool escDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
-            bool escPressed = escDown && !_escWasDown;
-            _escWasDown = escDown;
-            if (escPressed)
+            // Back (Esc) on the main menu quits. It is an edge, so a key still held from a previous screen is ignored.
+            if (context.Input.Back)
             {
-                game.Exit();
+                context.Exit();
                 return;
             }
 
@@ -79,32 +75,32 @@ namespace CherryCollector.States.GameStates
             }
 
             // Sync button text with actual game state
-            _hardcoreButton.Text = game.Settings.Hardcore ? "HARDCORE: ON" : "HARDCORE: OFF";
+            _hardcoreButton.Text = context.Settings.Hardcore ? "HARDCORE: ON" : "HARDCORE: OFF";
 
             // START: Begin new game
-            if (_startButton.IsClicked(game.ScaleMatrix))
+            if (_startButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.ResetGame();
+                context.ResetGame();
             }
 
             // HARDCORE: Toggle difficulty
-            if (_hardcoreButton.IsClicked(game.ScaleMatrix))
+            if (_hardcoreButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.Settings.Hardcore = !game.Settings.Hardcore;
+                context.Settings.Hardcore = !context.Settings.Hardcore;
                 _inputDelay = 0.2f; // Prevent rapid toggling
             }
 
             // QUIT: Exit application
-            if (_quitButton.IsClicked(game.ScaleMatrix))
+            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.Exit();
+                context.Exit();
             }
         }
 
         /// <summary>
         /// Draws the menu: title and all buttons.
         /// </summary>
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             // Draw centered title
             string title = "Cherry dungeons";

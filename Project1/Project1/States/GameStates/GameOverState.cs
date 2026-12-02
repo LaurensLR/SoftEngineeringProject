@@ -1,4 +1,4 @@
-﻿using CherryCollector;
+﻿using CherryCollector.Core;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -46,25 +46,25 @@ namespace CherryCollector.States.GameStates
         /// <summary>
         /// Handles button clicks on the game over screen.
         /// </summary>
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
             // RETRY: Restart current level only (keeps progress)
-            if (_retryButton.IsClicked(game.ScaleMatrix))
+            if (_retryButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.RestartLevel();
+                context.RestartLevel();
             }
 
             // QUIT: Close the game
-            if (_rqButton.IsClicked(game.ScaleMatrix))
+            if (_rqButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.Exit();
+                context.Exit();
             }
         }
 
         /// <summary>
         /// Draws the game over screen with title and buttons.
         /// </summary>
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             spriteBatch.DrawString(_font, "GAME OVER", new Vector2(345, 180), Color.Red);
             _retryButton.Draw(spriteBatch);

@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -20,7 +21,8 @@ namespace CherryCollector.Entities.World
     ///   SOLID PRINCIPLES APPLIED:    
     ///   [S] Single Responsibility Principle (SRP):         
     ///       Cherry ONLY tracks its own collected state and visual.   
-    ///       It doesn't update score, play sounds, or check win conditions.
+    ///       It doesn't update score, play sounds, or check win conditions: it only
+    ///       publishes CherryCollected on the event bus, and others listen.
     ///   [O] Open/Closed Principle (OCP):   
     ///       New collectible types (coins, gems) can be added following same
     ///  pattern without modifying Cherry or collection logic.
@@ -39,8 +41,12 @@ namespace CherryCollector.Entities.World
 
         public bool IsCollected { get; private set; }
 
-        public Cherry(Texture2D texture, Vector2 position)
+        private readonly IEventBus _events;
+
+        /// <param name="events">Where CherryCollected is published; null = nobody listens.</param>
+        public Cherry(Texture2D texture, Vector2 position, IEventBus events = null)
         {
+            _events = events;
             _texture = texture;
             Position = position;
             IsCollected = false;
@@ -61,9 +67,10 @@ namespace CherryCollector.Entities.World
 
         public void OnCollision(IGameObject other)
         {
-            if (other.CollisionType == CollisionType.Hero)
+            if (!IsCollected && other.CollisionType == CollisionType.Hero)
             {
                 IsCollected = true;
+                _events?.Publish(new CherryCollected(Position));
             }
         }
     }

@@ -1,57 +1,67 @@
-﻿using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
+﻿using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.Systems.Input
 {
     /// <summary>
-    ///       KeyBoardReader CLASS - KEYBOARD INPUT HANDLER    
-    ///   PURPOSE:   
-    ///   Concrete implementation of IInputReader that reads from the keyboard.   
-    ///   Translates keyboard key states into a direction vector for game use.
+    ///       KeyBoardReader CLASS - KEYBOARD INPUT HANDLER
+    ///   PURPOSE:
+    ///   Concrete implementation of IInputReader that reads from the keyboard.
+    ///   Translates the keys of an InputBindings object into an InputState.
     ///   DESIGN PATTERNS APPLIED:
-    ///   [STRATEGY PATTERN - Concrete Strategy]       
-    ///   KeyBoardReader is a concrete implementation of the IInputReader strategy.  
-    ///   The game can use this or swap in a different implementation.    
-    ///   [ADAPTER PATTERN (partial)]       
-    ///   Adapts MonoGame's keyboard API (KeyboardState, Keys enum) into the       
-    ///   simple Vector2 format the game expects.    
-    ///   SOLID PRINCIPLES APPLIED:    
-    ///   [S] Single Responsibility Principle (SRP):     
-    ///       KeyBoardReader ONLY reads keyboard input.   
-    ///       Doesn't process input, move characters, or apply physics. 
-    ///   [L] Liskov Substitution Principle (LSP):    
-    ///       Can replace any IInputReader without changing calling code.    
-    ///    PhysicsManager doesn't know or care that this is keyboard-specific.    
+    ///   [STRATEGY PATTERN - Concrete Strategy]
+    ///   KeyBoardReader is one implementation of the IInputReader strategy.
+    ///   [ADAPTER PATTERN (partial)]
+    ///   Adapts MonoGame's keyboard API (KeyboardState, Keys enum) into InputState.
+    ///   SOLID PRINCIPLES APPLIED:
+    ///   [S] Only reads the keyboard. It doesn't process input, move characters or apply physics.
+    ///   [L] Can replace any IInputReader without changing calling code.
     ///   KEY MAPPINGS:
-    ///   Current: Arrow keys or WASD to move (Left/A, Right/D), Up/W/Space to jump.
-    ///   Y is 1 while a jump key is HELD; PhysicsManager detects the press edge.
-    ///   Could be extended to support:
-    ///     - Customizable key bindings
-    ///     - Gamepad input (another IInputReader)
+    ///   Come from InputBindings (default: arrows/WASD move, Up/W/Space jump, Esc/P pause,
+    ///   Up/Down/W/S + Enter + Esc in menus).
     /// </summary>
     public class KeyBoardReader : IInputReader
     {
-        /// <summary>
-        /// Reads current keyboard state and returns direction vector.
-        /// ADAPTER: Converts MonoGame KeyboardState to Vector2.
-        /// </summary>
-        /// <returns>Direction vector based on arrow/WASD/Space key state</returns>
-        public Vector2 ReadInput()
+        private readonly InputBindings _bindings;
+        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back;
+
+        public KeyBoardReader() : this(InputBindings.Default)
         {
-            // Get current keyboard state from MonoGame
-            var state = Keyboard.GetState();
+        }
 
-            // HORIZONTAL INPUT
+        public KeyBoardReader(InputBindings bindings)
+        {
+            _bindings = bindings;
+        }
+
+        /// <summary>Reads the keyboard now. Call once per frame (the pressed fields are edges).</summary>
+        public InputState ReadInput()
+        {
+            var keys = Keyboard.GetState();
+
             float x = 0;
-            if (state.IsKeyDown(Keys.Left) || state.IsKeyDown(Keys.A)) x -= 1;  // Left arrow / A = negative X
-            if (state.IsKeyDown(Keys.Right) || state.IsKeyDown(Keys.D)) x += 1; // Right arrow / D = positive X
-            // If both pressed, x = 0 (they cancel out)
+            if (IsDown(keys, _bindings.Left)) x -= 1;
+            if (IsDown(keys, _bindings.Right)) x += 1; // both pressed: they cancel out
 
-            // VERTICAL INPUT (Jump)
-            float y = 0;
-            if (state.IsKeyDown(Keys.Up) || state.IsKeyDown(Keys.W) || state.IsKeyDown(Keys.Space)) y = 1; // Up / W / Space = jump held
+            bool jumpHeld = IsDown(keys, _bindings.Jump);
 
-            return new Vector2(x, y);
+            return new InputState(
+                x,
+                jumpHeld,
+                _jump.Update(jumpHeld),
+                _pause.Update(IsDown(keys, _bindings.Pause)),
+                _menuUp.Update(IsDown(keys, _bindings.MenuUp)),
+                _menuDown.Update(IsDown(keys, _bindings.MenuDown)),
+                _confirm.Update(IsDown(keys, _bindings.Confirm)),
+                _back.Update(IsDown(keys, _bindings.Back)));
+        }
+
+        private static bool IsDown(KeyboardState keys, Keys[] bound)
+        {
+            foreach (var key in bound)
+            {
+                if (keys.IsKeyDown(key)) return true;
+            }
+            return false;
         }
     }
 }

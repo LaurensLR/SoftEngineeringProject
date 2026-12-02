@@ -1,4 +1,5 @@
-﻿using Microsoft.Xna.Framework;
+﻿using CherryCollector.Systems.Events;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 
@@ -46,6 +47,16 @@ namespace CherryCollector.UI
             Text = text;
             _font = font;
             _color = color;
+        }
+
+        /// <summary>
+        /// Same as IsClicked(Matrix), and publishes ButtonClicked on the event bus when it fires.
+        /// </summary>
+        public bool IsClicked(Matrix scaleMatrix, IEventBus events)
+        {
+            bool clicked = IsClicked(scaleMatrix);
+            if (clicked) events.Publish(new ButtonClicked(Text));
+            return clicked;
         }
 
         /// <summary>

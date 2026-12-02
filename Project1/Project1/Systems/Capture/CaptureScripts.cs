@@ -45,7 +45,7 @@ namespace CherryCollector.Systems.Capture
                 .Do(10, game => game.ResetGame())
                 .Shot(16, "level1_start")
                 .Shot(135, "level1_run")
-                .Do(140, game => game.SetGameState(new PauseState(game.Font, new PlayingState())))
+                .Do(140, game => game.ChangeState(new PauseState(game.Font, new PlayingState())))
                 .Shot(146, "pause")
                 .Do(150, AdvanceLevel)
                 .Shot(215, "level2")
@@ -53,20 +53,20 @@ namespace CherryCollector.Systems.Capture
                 .Shot(228, "level3_start")
                 .Do(232, JumpIntoWideLevel)
                 .Shot(300, "level3_scrolled")
-                .Do(310, game => game.SetGameState(new GameOverState(game.Font)))
+                .Do(310, game => game.ChangeState(new GameOverState(game.Font)))
                 .Shot(314, "gameover")
-                .Do(320, game => game.SetGameState(new WinState(game.Font)))
+                .Do(320, game => game.ChangeState(new WinState(game.Font)))
                 .Shot(324, "win");
         }
 
         // Same steps PlayingState takes when a door is entered
         private static void AdvanceLevel(Game1 game)
         {
-            game.LevelManager.NextLevel();
-            game.Hero.Respawn(game.LevelManager.SpawnPoint);
+            game.Levels.NextLevel();
+            game.Hero.Respawn(game.Levels.SpawnPoint);
             game.FocusCameraOnHero();
-            game.UiManager.ShowLevelIntro();
-            game.SetGameState(new PlayingState());
+            game.UI.ShowLevelIntro();
+            game.ChangeState(new PlayingState());
         }
 
         // Level 3 is 90 columns wide. The scripted hero cannot walk across it in time, so it is

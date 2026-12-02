@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.Systems.Input;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -11,7 +12,7 @@ namespace CherryCollector.Systems
     ///   Centralized physics system that handles gravity, velocity, jumping, and    
     ///   collision resolution for movable entities (Hero). 
     ///   JUMP FEEL:
-    ///     • A jump needs a fresh press (holding the key never bunny-hops)
+    ///     • A jump needs a fresh press (InputState.JumpPressed; holding the key never bunny-hops)
     ///     • Coyote time: a jump still works shortly after leaving a ledge
     ///     • Jump buffer: a press shortly before landing jumps on landing
     ///     • Variable height: releasing the key early cuts the rise
@@ -72,7 +73,6 @@ namespace CherryCollector.Systems
         private const float KnockbackSpeed = 200f;
 
         // Jump feel state
-        private bool _wasJumpHeld;
         private bool _jumpRising;   // True only for a real jump, so bounces are never cut short
         private float _coyoteTimer;
         private float _jumpBufferTimer;
@@ -84,6 +84,12 @@ namespace CherryCollector.Systems
 
         public Vector2 Velocity { get; set; }
         public bool IsGrounded { get; private set; }
+
+        /// <summary>True when the last Update started a jump (Hero publishes HeroJumped from it).</summary>
+        public bool JumpedThisUpdate { get; private set; }
+
+        /// <summary>True when the last Update ended on the ground after the update before it did not (Hero publishes HeroLanded).</summary>
+        public bool LandedThisUpdate { get; private set; }
 
         public void CancelJump()
         {
@@ -123,7 +129,6 @@ namespace CherryCollector.Systems
         {
             Velocity = Vector2.Zero;
             IsGrounded = false;
-            _wasJumpHeld = false;
             _jumpRising = false;
             _coyoteTimer = 0;
             _jumpBufferTimer = 0;
@@ -131,16 +136,15 @@ namespace CherryCollector.Systems
         }
 
 
-        public void Update(IMovable entity, List<IGameObject> worldObjects, GameTime gameTime)
+        public void Update(IMovable entity, InputState input, List<IGameObject> worldObjects, GameTime gameTime)
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
-
-            Vector2 input = entity.InputReader.ReadInput();
+            bool wasGrounded = IsGrounded;
+            JumpedThisUpdate = false;
 
             // 1. Jump handling: a jump needs a fresh press (no auto bunny-hop)
-            bool jumpHeld = input.Y > 0;
-            bool jumpPressed = jumpHeld && !_wasJumpHeld;
-            _wasJumpHeld = jumpHeld;
+            bool jumpHeld = input.JumpHeld;
+            bool jumpPressed = input.JumpPressed;
 
             _coyoteTimer = IsGrounded ? CoyoteTime : Math.Max(0, _coyoteTimer - dt);
             _jumpBufferTimer = jumpPressed ? JumpBufferTime : Math.Max(0, _jumpBufferTimer - dt);
@@ -155,6 +159,7 @@ namespace CherryCollector.Systems
                 _coyoteTimer = 0;
                 _jumpRising = true;
                 IsGrounded = false;
+                JumpedThisUpdate = true;
             }
             else if (_jumpRising && !jumpHeld && newVy < 0)
             {
@@ -169,12 +174,14 @@ namespace CherryCollector.Systems
             newVy = Math.Min(newVy + _gravity * dt, MaxFallSpeed);
 
             // 3. Horizontal movement (knockback overrides input)
-            float newVx = _knockbackTimer > 0 ? _knockbackVx : input.X * entity.Speed.X;
+            float newVx = _knockbackTimer > 0 ? _knockbackVx : input.MoveX * entity.Speed.X;
 
             Velocity = new Vector2(newVx, newVy);
 
             // 4. Apply Movement with Collision Resolution
             Move(entity, Velocity * dt, worldObjects);
+
+            LandedThisUpdate = !wasGrounded && IsGrounded;
         }
 
         private void Move(IMovable entity, Vector2 amount, List<IGameObject> worldObjects)

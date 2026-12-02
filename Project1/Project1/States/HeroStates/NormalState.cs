@@ -20,7 +20,7 @@ namespace CherryCollector.States.HeroStates
     ///   NormalState doesn't calculate physics itself - it delegates to:             
     ///     • PhysicsManager: All movement, gravity, collision  
     ///     • AnimationManager: Visual sprite updates 
-    ///     • InputReader: Reading player input 
+    ///     • Hero.Input: the InputState of this frame 
     ///   SOLID PRINCIPLES APPLIED:     
     ///   [S] Single Responsibility Principle (SRP):  
     ///       NormalState ONLY orchestrates the Hero's normal behavior.
@@ -41,7 +41,7 @@ namespace CherryCollector.States.HeroStates
             // Jumping (coyote time, buffer, variable height) is handled inside PhysicsManager
             hero.ApplyPhysics(gameTime);
 
-            hero.AnimationManager.Update(new Vector2(hero.InputReader.ReadInput().X, 0), gameTime);
+            hero.AnimationManager.Update(new Vector2(hero.Input.MoveX, 0), gameTime);
         }
     }
 }

@@ -1,7 +1,7 @@
-﻿using CherryCollector.UI;
+﻿using CherryCollector.Core;
+using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 
 namespace CherryCollector.States.GameStates
 {
@@ -33,9 +33,6 @@ namespace CherryCollector.States.GameStates
         private readonly Button _menuButton;
         private readonly Button _quitButton;
 
-        // EDGE DETECTION - starts true: the key that opened the pause is still down
-        private bool _pauseWasDown = IsPauseKeyDown();
-
         public PauseState(SpriteFont font, PlayingState playingState)
         {
             _font = font;
@@ -45,47 +42,36 @@ namespace CherryCollector.States.GameStates
             _quitButton = new Button(new Rectangle(325, 320, 150, 40), "QUIT", font, Color.White);
         }
 
-        /// <summary>True while Esc or P is held. Shared with PlayingState.</summary>
-        public static bool IsPauseKeyDown()
+        public void Update(IGameContext context, GameTime gameTime)
         {
-            var keys = Keyboard.GetState();
-            return keys.IsKeyDown(Keys.Escape) || keys.IsKeyDown(Keys.P);
-        }
-
-        public void Update(Game1 game, GameTime gameTime)
-        {
-            bool pauseDown = IsPauseKeyDown();
-            bool pausePressed = pauseDown && !_pauseWasDown;
-            _pauseWasDown = pauseDown;
-
-            if (pausePressed || _resumeButton.IsClicked(game.ScaleMatrix))
+            // PausePressed is an edge: the press that opened the pause menu is already used up
+            if (context.Input.PausePressed || _resumeButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                Resume(game);
+                Resume(context);
                 return;
             }
 
-            if (_menuButton.IsClicked(game.ScaleMatrix))
+            if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.SetGameState(new StartState(game.Font));
+                context.ChangeState(new StartState(context.Font));
                 return;
             }
 
-            if (_quitButton.IsClicked(game.ScaleMatrix))
+            if (_quitButton.IsClicked(context.ScaleMatrix, context.Events))
             {
-                game.Exit();
+                context.Exit();
             }
         }
 
-        private void Resume(Game1 game)
+        private void Resume(IGameContext context)
         {
-            _playingState.SyncInput();
-            game.SetGameState(_playingState);
+            context.ChangeState(_playingState);
         }
 
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             // Frozen game picture, then darken it
-            _playingState.Draw(game, spriteBatch);
+            _playingState.Draw(context, spriteBatch);
             PixelTexture.Fill(spriteBatch, new Rectangle(0, 0, 800, 480), new Color(0, 0, 0, 160));
 
             string title = "PAUSED";

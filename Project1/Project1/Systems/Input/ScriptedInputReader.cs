@@ -1,5 +1,4 @@
-﻿using Microsoft.Xna.Framework;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace CherryCollector.Systems.Input
 {
@@ -21,7 +20,8 @@ namespace CherryCollector.Systems.Input
     /// </summary>
     public class ScriptedInputReader : IInputReader
     {
-        private readonly List<(int Frame, Vector2 Value)> _timeline = new();
+        private readonly List<(int Frame, float Move, bool Jump)> _timeline = new();
+        private PressDetector _jumpPress;
 
         /// <summary>The frame whose input ReadInput returns. Advanced by the script owner.</summary>
         public int Frame { get; set; }
@@ -32,19 +32,22 @@ namespace CherryCollector.Systems.Input
         /// </summary>
         public ScriptedInputReader At(int frame, float move, bool jump = false)
         {
-            _timeline.Add((frame, new Vector2(move, jump ? 1f : 0f)));
+            _timeline.Add((frame, move, jump));
             return this;
         }
 
-        public Vector2 ReadInput()
+        /// <summary>The active entry as an InputState. Call once per frame (JumpPressed is an edge).</summary>
+        public InputState ReadInput()
         {
-            Vector2 active = Vector2.Zero;
+            float move = 0;
+            bool jump = false;
             foreach (var entry in _timeline)
             {
                 if (entry.Frame > Frame) break;
-                active = entry.Value;
+                move = entry.Move;
+                jump = entry.Jump;
             }
-            return active;
+            return new InputState(move, jump, _jumpPress.Update(jump));
         }
     }
 }
