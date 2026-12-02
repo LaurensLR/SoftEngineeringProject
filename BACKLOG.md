@@ -116,6 +116,12 @@ The goal is more game. Each mechanic gets a level that teaches it. This sprint n
 - 2026-12-01: **Difficulty goes through `GameSettings`** (F8). The Hero gets it in its constructor and no longer exposes a public `MaxLives`.
 - 2026-12-01: **F11 and Alt+Enter toggle windowed (1280x720) and fullscreen** (F10). The game still starts fullscreen.
 - 2026-12-01: **All `.cs` files are UTF-8 with BOM** (F3).
+- 2026-12-02: **No downloaded audio assets** (J1). Every sound effect and one looping track per level are generated at start-up as 16 bit PCM (square, pulse, triangle and noise waves with pitch slides and envelopes), so there are no CC0 files and no credits to track. `SfxSynth` and `MusicComposer` hold the maths (unit tested); `AudioManager` turns it into `SoundEffect`s and subscribes to the event bus. It switches itself off when there is no audio device and is not created in capture mode.
+- 2026-12-02: **Mute is `M`** (pad Back/Select), toggled in `Game1` through `InputState.MutePressed`. `GameSettings` holds `MusicVolume`, `SfxVolume`, `Muted` and `ReduceMotion`, so the settings menu of Sprint 5 only has to set them. The music stops on game over (`HeroDied`), after the last level (`LevelCompleted`) and on the MENU button (`ReturnedToMenu`), so menus are silent.
+- 2026-12-02: **Particles use a fixed pool** (J2). `ParticleSystem` allocates its array once; a particle spawned when the pool is full is dropped, never added.
+- 2026-12-02: **Screen shake lives in `Camera2D`** (J3) as decaying trauma. `Game1` triggers it from `HeroHurt`/`HeroDied` (big) and `EnemyStomped` (small); `GameSettings.ReduceMotion` turns it off.
+- 2026-12-02: **Fades are a `TransitionState` decorator** (J6) that `Game1.ChangeState` puts around the old and new state (0.15 s out, 0.15 s in). Level to level is not a state change, so `PlayingState` runs its own `ScreenFade` with the same `IGameContext.FadeSeconds`: the finished level freezes while it goes dark, the next level loads at black. Capture mode sets `FadeSeconds` to 0, so the screenshots are not dark; the fake test context uses 0 too unless a test sets it.
+- 2026-12-02: **Squash and stretch is draw scale only** (J7). The decision of 2025-11-18 stands: no jump animation, no new sprite frames, and the hitbox never changes.
 
 ## Suggested order
 

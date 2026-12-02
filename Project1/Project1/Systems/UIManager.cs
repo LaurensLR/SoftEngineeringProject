@@ -10,8 +10,9 @@ namespace CherryCollector.Systems
     ///        UIManager CLASS - HEADS-UP DISPLAY SYSTEM
     ///   PURPOSE:
     ///   Manages the in-game user interface (HUD) that displays during gameplay:
-    ///   lives, "LEVEL n/total", "CHERRIES x/y", a centered level intro banner and
-    ///   temporary notification messages.
+    ///   lives as pixel hearts (full or empty, as many as GameSettings.MaxLives: three, or one
+    ///   in hardcore mode), "LEVEL n/total", "CHERRIES x/y", a MUTED tag, a centered level
+    ///   intro banner and temporary notification messages.
     ///   DESIGN PATTERNS APPLIED:
     ///   [OBSERVER PATTERN]
     ///   UIManager subscribes to Hero's LivesChanged event
@@ -46,6 +47,7 @@ namespace CherryCollector.Systems
 
         private readonly SpriteFont _font;
         private readonly LevelManager _levelManager;
+        private readonly GameSettings _settings;
         private int _heroLives;
 
         // Message system fields
@@ -56,10 +58,11 @@ namespace CherryCollector.Systems
         private string _bannerText = "";
         private float _bannerTimer = 0f;
 
-        public UIManager(SpriteFont font, Hero hero, LevelManager levelManager)
+        public UIManager(SpriteFont font, Hero hero, LevelManager levelManager, GameSettings settings)
         {
             _font = font;
             _levelManager = levelManager;
+            _settings = settings;
             _heroLives = hero.Lives;
 
             // Subscribe to the Hero's event (Observer Pattern)
@@ -96,14 +99,19 @@ namespace CherryCollector.Systems
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            // HUD row: lives (left), level (center), cherries (right)
-            spriteBatch.DrawString(_font, $"LIVES: {_heroLives}", new Vector2(20, 20), Color.White);
+            // HUD row: lives as hearts (left), level (center), cherries (right)
+            DrawHearts(spriteBatch);
 
             string level = $"LEVEL {_levelManager.CurrentLevelNumber}/{_levelManager.LevelCount}";
             spriteBatch.DrawString(_font, level, new Vector2(400 - _font.MeasureString(level).X / 2, 20), Color.White);
 
             string cherries = $"CHERRIES {_levelManager.CherriesCollected}/{_levelManager.CherriesTotal}";
             spriteBatch.DrawString(_font, cherries, new Vector2(780 - _font.MeasureString(cherries).X, 20), Color.White);
+
+            if (_settings.Muted)
+            {
+                spriteBatch.DrawString(_font, "MUTED", new Vector2(20, 450), Color.LightGray);
+            }
 
             // Level intro banner (centered, with a dark strip behind for readability)
             if (_bannerTimer > 0)
@@ -121,6 +129,17 @@ namespace CherryCollector.Systems
                 Vector2 textSize = _font.MeasureString(_activeMessage);
                 Vector2 position = new Vector2(400 - textSize.X / 2, 400);
                 spriteBatch.DrawString(_font, _activeMessage, position, Color.Yellow);
+            }
+        }
+
+        // One heart per life the hero can have: full for lives left, empty for lives lost
+        private void DrawHearts(SpriteBatch spriteBatch)
+        {
+            const int gap = 4;
+            for (int i = 0; i < _settings.MaxLives; i++)
+            {
+                var topLeft = new Point(20 + i * (HeartIcon.Width + gap), 20);
+                HeartIcon.Draw(spriteBatch, topLeft, full: i < _heroLives);
             }
         }
     }

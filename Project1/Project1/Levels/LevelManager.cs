@@ -22,6 +22,7 @@ namespace CherryCollector.Levels
     ///   DESIGN PATTERNS APPLIED:    
     ///   [OBSERVER PATTERN]
     ///   Publishes LevelStarted and DoorOpened (last cherry taken) on the event bus.
+    ///   It also tells the doors whether they are open, so they can draw locked or open.
     ///   [FACADE PATTERN]   
     ///   LevelManager provides a simplified interface to the level subsystem
     ///   [MEDIATOR PATTERN]   
@@ -72,6 +73,7 @@ namespace CherryCollector.Levels
             _events = events;
             _levelData = new Level(_factory, this, repository);
             CountCherries();
+            RefreshDoors();
         }
 
         public bool AllCherriesCollected()
@@ -92,6 +94,16 @@ namespace CherryCollector.Levels
         private void CountCherries()
         {
             _cherriesTotal = CurrentLevelObjects.OfType<Cherry>().Count();
+        }
+
+        // Doors are open when no cherry is left (also true for a level without cherries)
+        private void RefreshDoors()
+        {
+            bool open = AllCherriesCollected();
+            foreach (var door in CurrentLevelObjects.OfType<Door>())
+            {
+                door.IsOpen = open;
+            }
         }
 
 
@@ -155,6 +167,7 @@ namespace CherryCollector.Levels
         {
             _levelData.LoadLevel(_currentLevelIndex);
             CountCherries();
+            RefreshDoors();
             _doorOpenedPublished = false;
             _events?.Publish(new LevelStarted(CurrentLevelNumber));
         }
@@ -175,6 +188,7 @@ namespace CherryCollector.Levels
             if (!_doorOpenedPublished && _cherriesTotal > 0 && AllCherriesCollected())
             {
                 _doorOpenedPublished = true;
+                RefreshDoors();
                 _events?.Publish(new DoorOpened(CurrentLevelNumber));
             }
         }

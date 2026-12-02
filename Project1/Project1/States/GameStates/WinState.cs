@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.Systems.Events;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -47,6 +48,7 @@ namespace CherryCollector.States.GameStates
             if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
             {
                 // Going back to the menu implies a full reset next time we play.
+                context.Events.Publish(new ReturnedToMenu());
                 context.ChangeState(new StartState(context.Font));
             }
 

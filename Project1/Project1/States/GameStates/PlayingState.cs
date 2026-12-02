@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using CherryCollector.Systems.Events;
@@ -12,7 +13,7 @@ namespace CherryCollector.States.GameStates
     ///   cherries, avoids hazards, and tries to reach the door to complete levels.  
     ///   STATE TRANSITIONS:
     ///     PlayingState → [Hero dies]     → GameOverState    
-    ///     PlayingState → [Level complete]  → Stay (next level) OR WinState
+    ///     PlayingState → [Level complete]  → Stay (next level, with a fade) OR WinState
     ///     PlayingState → [Esc / P]         → PauseState (resumes this same instance)
     ///   DESIGN PATTERNS APPLIED:      
     ///   [STATE PATTERN - Concrete State]        
@@ -21,6 +22,12 @@ namespace CherryCollector.States.GameStates
     ///   handles it all.       
     ///   [OBSERVER PATTERN]
     ///   Publishes LevelCompleted on the event bus; it never calls sound or stats itself.
+    ///   It also updates and draws the particles and fades the camera shake each frame.
+    ///   LEVEL TO LEVEL FADE:
+    ///   Going to the next level is not a state change, so it gets its own ScreenFade of
+    ///   context.FadeSeconds: the finished level is frozen while it goes dark, the next level
+    ///   is loaded at black and plays while the black fades away. With FadeSeconds 0
+    ///   (capture mode, most tests) the next level starts in the same frame.
     ///   [MEDIATOR PATTERN]   
     ///   PlayingState acts as a mediator between systems:     
     ///     - Doesn't inspect the doors directly      
@@ -43,11 +50,24 @@ namespace CherryCollector.States.GameStates
         /// </summary>
         public PlayingState() { }
 
+        // The fade to the next level; null when no level change is going on
+        private ScreenFade _levelFade;
+
         /// <summary>
         /// Main gameplay update loop. Coordinates all game systems.
         /// </summary>
         public void Update(IGameContext context, GameTime gameTime)
         {
+            float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+
+            // LEVEL TO LEVEL FADE: frozen while it goes dark, next level at black, then play on
+            if (_levelFade != null)
+            {
+                if (_levelFade.Update(dt)) StartNextLevel(context);
+                if (_levelFade.IsFadingOut) return;
+                if (_levelFade.IsDone) _levelFade = null;
+            }
+
             // PAUSE: open on the key press (an edge in InputState); the same instance is resumed later
             if (context.Input.PausePressed)
             {
@@ -59,8 +79,10 @@ namespace CherryCollector.States.GameStates
             context.Levels.Update(gameTime);  // Enemies, collectibles
             context.Hero.Update(gameTime);          // Player physics, state
             context.UI.Update(gameTime);       // HUD messages
-            context.Camera.Follow(context.Hero.Bounds.Center.ToVector2(), (float)gameTime.ElapsedGameTime.TotalSeconds);
-            context.Stats.Tick((float)gameTime.ElapsedGameTime.TotalSeconds);
+            context.Camera.Follow(context.Hero.Bounds.Center.ToVector2(), dt);
+            context.Camera.UpdateShake(dt);
+            context.Particles.Update(dt);
+            context.Stats.Tick(dt);
 
             // DEATH CHECK: Wait for death animation to finish before transitioning
             if (context.Hero.Lives <= 0)
@@ -79,11 +101,9 @@ namespace CherryCollector.States.GameStates
 
                 if (context.Levels.HasMoreLevels())
                 {
-                    // Progress to next level
-                    context.Levels.NextLevel();
-                    context.Hero.Respawn(context.Levels.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
-                    context.FocusCameraOnHero();                        // new level size, camera starts on the hero
-                    context.UI.ShowLevelIntro();
+                    // Progress to next level: at once, or at the black middle of a fade
+                    if (context.FadeSeconds <= 0f) StartNextLevel(context);
+                    else _levelFade = new ScreenFade(context.FadeSeconds);
                 }
                 else
                 {
@@ -98,6 +118,15 @@ namespace CherryCollector.States.GameStates
             }
         }
 
+        /// <summary>Loads the next level and puts the hero and the camera on its spawn point.</summary>
+        private static void StartNextLevel(IGameContext context)
+        {
+            context.Levels.NextLevel();
+            context.Hero.Respawn(context.Levels.SpawnPoint); // keeps lives; clears hurt cooldown, knockback and animation
+            context.FocusCameraOnHero();                     // new level size, camera starts on the hero
+            context.UI.ShowLevelIntro();
+        }
+
         /// <summary>
         /// Renders all gameplay elements: level and hero scrolled by the camera, then the fixed HUD.
         /// </summary>
@@ -109,10 +138,12 @@ namespace CherryCollector.States.GameStates
             spriteBatch.Begin(transformMatrix: context.Camera.GetMatrix() * context.ViewTransform);
             context.Levels.Draw(spriteBatch);  // Tiles, enemies, items
             context.Hero.Draw(spriteBatch);        // Player character
+            context.Particles.Draw(spriteBatch);   // Sparkles, puffs, dust
             spriteBatch.End();
 
             spriteBatch.Begin(transformMatrix: context.ViewTransform);
             context.UI.Draw(spriteBatch);      // Lives counter, messages
+            _levelFade?.Draw(spriteBatch);     // Black fade between two levels
         }
     }
 }

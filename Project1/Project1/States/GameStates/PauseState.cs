@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Core;
+using CherryCollector.Systems.Events;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -53,6 +54,7 @@ namespace CherryCollector.States.GameStates
 
             if (_menuButton.IsClicked(context.ScaleMatrix, context.Events))
             {
+                context.Events.Publish(new ReturnedToMenu()); // the music of the level stops
                 context.ChangeState(new StartState(context.Font));
                 return;
             }

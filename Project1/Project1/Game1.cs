@@ -4,6 +4,7 @@ using CherryCollector.Entities.World;
 using CherryCollector.Levels;
 using CherryCollector.States.GameStates;
 using CherryCollector.Systems;
+using CherryCollector.Systems.Audio;
 using CherryCollector.Systems.Capture;
 using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
@@ -42,13 +43,18 @@ namespace CherryCollector
     ///     - Hero receives: InputReader, LevelManager, CollisionManager, Physics   
     ///     - States receive: an IGameContext (Game1 behind an interface), never Game1 itself
     ///     - Hero, cherries and LevelManager receive the event bus (OBSERVER: they publish,
-    ///       GameStats listens)
+    ///       GameStats, ParticleSystem and AudioManager listen, and the camera shakes on hits)
     ///   This makes testing easier and reduces coupling.          
     ///   [STRATEGY PATTERN]        
     ///   ResetGame() vs RestartLevel() - two different reset strategies:    
     ///     - ResetGame(): Full reset to level 0 (from menu or after winning), lives refilled    
     ///     - RestartLevel(): Keep current level, reset hero and refill lives (retry after game over)
     ///   Moving on to the next level keeps the lives (see PlayingState).   
+    ///   [DECORATOR] ChangeState() wraps the old and the new state in a TransitionState, which
+    ///   fades the screen out and in (about 0.3 s). PlayingState fades between levels with the
+    ///   same FadeSeconds. Capture mode skips both fades.
+    ///   [OBSERVER] The sound (AudioManager, not in capture mode) and the particles listen to
+    ///   the event bus; M toggles GameSettings.Muted here, in the one place every state shares.
     ///   SOLID PRINCIPLES APPLIED:       
     ///   [O] Open/Closed Principle (OCP):       
     ///       Game1 is OPEN for extension (add new states) but CLOSED for  
@@ -84,13 +90,19 @@ namespace CherryCollector
         public LevelManager Levels { get; private set; }
         public UIManager UI { get; private set; }
         public SpriteFont Font { get; private set; }
-        public GameSettings Settings { get; } = new GameSettings(); // menu options, e.g. hardcore
+        public GameSettings Settings { get; } = new GameSettings(); // options: hardcore, volumes, mute, reduce motion
 
         /// <summary>OBSERVER: everything that happens in the game is published here.</summary>
         public IEventBus Events { get; } = new GameEvents();
 
         /// <summary>Counts deaths, cherries and time per level by listening to Events.</summary>
         public GameStats Stats { get; }
+
+        /// <summary>Sparkles, puffs and dust, spawned by listening to Events (pooled, nothing allocated per frame).</summary>
+        public ParticleSystem Particles { get; }
+
+        // Sound effects and music; null in capture mode (no sound, nothing to wait for)
+        private AudioManager _audio;
 
         /// <summary>The input of this frame; the real reader is read once per Update.</summary>
         public InputState Input => _input.Current;
@@ -106,12 +118,16 @@ namespace CherryCollector
         public Matrix ViewTransform { get; private set; } = Matrix.Identity;
 
         /// <summary>Scrolls the level to follow the hero (virtual screen sized view).</summary>
-        public Camera2D Camera { get; } = new Camera2D(VirtualWidth, VirtualHeight);
+        public Camera2D Camera { get; }
         private const int VirtualWidth = 800;
         private const int VirtualHeight = 480;
         private const int WindowedWidth = 1280;
         private const int WindowedHeight = 720;
         private bool _fullscreenKeyWasDown; // edge detection for F11 / Alt+Enter
+
+        /// <summary>Total seconds of the fade between two states or levels; 0 = switch at once (capture mode).</summary>
+        public float FadeSeconds { get; } = DefaultFadeSeconds;
+        private const float DefaultFadeSeconds = 0.3f;
 
         // CAPTURE MODE - null in a normal run; the game itself never checks what it does
         private readonly CaptureDirector _capture;
@@ -130,6 +146,14 @@ namespace CherryCollector
         public Game1(CaptureOptions capture)
         {
             Stats = new GameStats(Events);
+            Particles = new ParticleSystem(Events);
+            Camera = new Camera2D(VirtualWidth, VirtualHeight, Settings);
+
+            // Screen shake: big when the hero is hurt or dies, small when it stomps an enemy
+            Events.Subscribe<HeroHurt>(_ => Camera.Shake(Camera2D.BigShake));
+            Events.Subscribe<HeroDied>(_ => Camera.Shake(Camera2D.BigShake));
+            Events.Subscribe<EnemyStomped>(_ => Camera.Shake(Camera2D.SmallShake));
+
             _graphics = new GraphicsDeviceManager(this);
             Content.RootDirectory = "Content";
             Window.Title = "Cherry dungeons";
@@ -137,6 +161,7 @@ namespace CherryCollector
             if (capture != null)
             {
                 _capture = new CaptureDirector(capture);
+                FadeSeconds = 0f; // screenshots are taken a few frames after a switch: no fade in the way
                 IsMouseVisible = false;
                 IsFixedTimeStep = true;
                 TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
@@ -236,20 +261,40 @@ namespace CherryCollector
 
             // Create hero with all dependencies injected
             Hero = new Hero(walk, idle, hurt, death, _input, Levels, collisionManager, physicsManager, Settings, Events);
-            UI = new UIManager(Font, Hero, Levels);
+            UI = new UIManager(Font, Hero, Levels, Settings);
+
+            // Sound (OBSERVER): listens to the event bus; not in capture mode
+            if (_capture == null) _audio = new AudioManager(Events, Settings);
             FocusCameraOnHero();
 
             // STATE PATTERN: Start with menu screen
             ChangeState(new StartState(Font));
         }
 
+        /// <summary>UnloadContent: stops the music and frees the generated sounds.</summary>
+        protected override void UnloadContent()
+        {
+            _audio?.Dispose();
+            _audio = null;
+            base.UnloadContent();
+        }
+
         /// <summary>
         /// STATE PATTERN: Switches the current game state.
-        /// This single method controls all screen transitions.
+        /// This single method controls all screen transitions. After the first state it does
+        /// not switch at once: a TransitionState (DECORATOR) fades the old state out and the
+        /// new one in. A change during a fade starts from the state that is on screen.
         /// </summary>
         public void ChangeState(IGameState newState)
         {
-            _currentState = newState;
+            if (_currentState == null || FadeSeconds <= 0f)
+            {
+                _currentState = newState;
+                return;
+            }
+
+            var from = _currentState is TransitionState transition ? transition.Current : _currentState;
+            _currentState = new TransitionState(from, newState, FadeSeconds, finished => _currentState = finished);
         }
 
         /// <summary>
@@ -308,6 +353,10 @@ namespace CherryCollector
             {
                 // One input read per frame; Esc is handled per state (pause in PlayingState, quit in StartState)
                 _input.Poll();
+
+                // M mutes and unmutes in every state
+                if (Input.MutePressed) Settings.Muted = !Settings.Muted;
+                _audio?.Update();
 
                 // STATE PATTERN: Delegate update to current state
                 // Game1 doesn't know or care WHAT the state is doing

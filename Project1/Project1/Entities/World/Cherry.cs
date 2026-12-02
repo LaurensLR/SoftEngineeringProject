@@ -1,4 +1,5 @@
-﻿using CherryCollector.Core;
+﻿using System;
+using CherryCollector.Core;
 using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -10,6 +11,8 @@ namespace CherryCollector.Entities.World
     ///   PURPOSE:      
     ///   Represents a collectible cherry that the Hero must gather to unlock the    
     ///   level's exit door. All cherries must be collected before completing level. 
+    ///   It bobs up and down: a sine wave moves only where it is DRAWN (BobOffset);
+    ///   Bounds, and so collisions, stay where the cherry really is.
     ///   DESIGN PATTERNS APPLIED:  
     ///   [FACTORY PATTERN - Product] 
     ///   Cherry is created by LevelObjectFactory when it encounters 'C' character.  
@@ -41,7 +44,13 @@ namespace CherryCollector.Entities.World
 
         public bool IsCollected { get; private set; }
 
+        private const float BobAmplitude = 2f;   // pixels up and down
+        private const float BobSpeed = 4f;       // radians per second
         private readonly IEventBus _events;
+        private float _time;
+
+        /// <summary>Vertical shift of the picture in pixels (up is negative). Never applied to Bounds.</summary>
+        public float BobOffset => (float)Math.Round(Math.Sin(_time * BobSpeed + Position.X * 0.05f) * BobAmplitude);
 
         /// <param name="events">Where CherryCollected is published; null = nobody listens.</param>
         public Cherry(Texture2D texture, Vector2 position, IEventBus events = null)
@@ -54,14 +63,16 @@ namespace CherryCollector.Entities.World
 
         public void Update(GameTime gameTime)
         {
-
+            _time += (float)gameTime.ElapsedGameTime.TotalSeconds;
         }
 
         public void Draw(SpriteBatch spriteBatch)
         {
             if (!IsCollected)
             {
-                spriteBatch.Draw(_texture, Bounds, Color.White);
+                var area = Bounds;
+                area.Y += (int)BobOffset;
+                spriteBatch.Draw(_texture, area, Color.White);
             }
         }
 

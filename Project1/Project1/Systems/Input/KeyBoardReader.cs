@@ -17,12 +17,12 @@ namespace CherryCollector.Systems.Input
     ///   [L] Can replace any IInputReader without changing calling code.
     ///   KEY MAPPINGS:
     ///   Come from InputBindings (default: arrows/WASD move, Up/W/Space jump, Esc/P pause,
-    ///   Up/Down/W/S + Enter + Esc in menus).
+    ///   Up/Down/W/S + Enter + Esc in menus, M mutes the sound).
     /// </summary>
     public class KeyBoardReader : IInputReader
     {
         private readonly InputBindings _bindings;
-        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back;
+        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back, _mute;
 
         public KeyBoardReader() : this(InputBindings.Default)
         {
@@ -52,7 +52,8 @@ namespace CherryCollector.Systems.Input
                 _menuUp.Update(IsDown(keys, _bindings.MenuUp)),
                 _menuDown.Update(IsDown(keys, _bindings.MenuDown)),
                 _confirm.Update(IsDown(keys, _bindings.Confirm)),
-                _back.Update(IsDown(keys, _bindings.Back)));
+                _back.Update(IsDown(keys, _bindings.Back)),
+                _mute.Update(IsDown(keys, _bindings.Mute)));
         }
 
         private static bool IsDown(KeyboardState keys, Keys[] bound)

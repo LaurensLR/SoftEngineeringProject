@@ -110,7 +110,7 @@ namespace CherryCollector.States.GameStates
             spriteBatch.DrawString(_font, title, titlePosition, Color.Red, 0f, Vector2.Zero, titleScale, SpriteEffects.None, 0f);
 
             // Controls hint at the bottom
-            string hint = "ARROWS/WASD MOVE - UP/W/SPACE JUMP - ESC PAUSE";
+            string hint = "ARROWS/WASD MOVE - UP/W/SPACE JUMP - ESC PAUSE - M MUTE";
             Vector2 hintSize = _font.MeasureString(hint);
             spriteBatch.DrawString(_font, hint, new Vector2(400 - hintSize.X / 2, 440), Color.LightGray);
 

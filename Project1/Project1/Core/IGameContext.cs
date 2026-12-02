@@ -13,8 +13,8 @@ namespace CherryCollector.Core
     ///   IGameContext INTERFACE - WHAT A GAME STATE MAY USE OF THE GAME
     ///   PURPOSE:
     ///   The narrow view of the game that IGameState implementations receive: the hero, the
-    ///   levels, the HUD, the font, screen transform, camera, settings, event bus, stats, the
-    ///   input of this frame, and a few actions (change state, restart, exit).
+    ///   levels, the HUD, the font, screen transform, camera, particles, settings, event bus, stats, the
+    ///   input of this frame, the length of a fade, and a few actions (change state, restart, exit).
     ///   DESIGN PATTERNS APPLIED:
     ///   [MEDIATOR] States talk to the game through this one interface.
     ///   SOLID PRINCIPLES APPLIED:
@@ -48,7 +48,10 @@ namespace CherryCollector.Core
         /// <summary>Scrolls the level to follow the hero.</summary>
         Camera2D Camera { get; }
 
-        /// <summary>Menu options (hardcore).</summary>
+        /// <summary>Little pixel effects (sparkles, puffs, dust); the playing state updates and draws them.</summary>
+        ParticleSystem Particles { get; }
+
+        /// <summary>Options: hardcore, volumes, mute, reduce motion.</summary>
         GameSettings Settings { get; }
 
         /// <summary>The event bus: publish what happens, subscribe to react.</summary>
@@ -59,6 +62,9 @@ namespace CherryCollector.Core
 
         /// <summary>The player input of this frame (one read per frame, shared by everyone).</summary>
         InputState Input { get; }
+
+        /// <summary>Seconds of a fade (between states and between levels); 0 = switch at once (capture mode).</summary>
+        float FadeSeconds { get; }
 
         /// <summary>STATE PATTERN: makes <paramref name="newState"/> the current state.</summary>
         void ChangeState(IGameState newState);

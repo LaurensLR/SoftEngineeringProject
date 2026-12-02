@@ -1,6 +1,6 @@
 # Architecture of Cherry dungeons
 
-This page shows the main classes and which design pattern each part uses. It matches the code after backlog items A1 to A6. For how to run and test the game, see the [README](../README.md).
+This page shows the main classes and which design pattern each part uses. It matches the code after backlog items A1 to A6 and J1 to J7. For how to run and test the game, see the [README](../README.md).
 
 ## Patterns at a glance
 
@@ -9,11 +9,13 @@ This page shows the main classes and which design pattern each part uses. It mat
 | **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState`; `IHeroState` with `NormalState`, `DeadState` | `Game1` and `Hero` delegate to the current state; no if-else chains over screens or hero modes |
 | **Factory (registry)** | `LevelObjectFactory`, filled by `DefaultObjects` | A new map character is one `Register` line; the factory never changes |
 | **Repository** | `ILevelRepository` with `FileLevelRepository`, `InMemoryLevelRepository` | `Level` parses maps and does not care where they are stored; tests use memory |
-| **Observer (event bus)** | `IEventBus`, `GameEvents`, the events in `GameEventTypes.cs`, subscriber `GameStats` | Hero, cherries, levels and states publish; sound, particles and stats can listen without being referenced |
+| **Observer (event bus)** | `IEventBus`, `GameEvents`, the events in `GameEventTypes.cs`, subscribers `GameStats`, `AudioManager`, `ParticleSystem` | Hero, cherries, levels and states publish; sound, particles and stats listen without being referenced |
+| **Decorator** | `TransitionState` wrapping two `IGameState`s | A fade between screens added without changing any state |
+| **Object Pool** | `ParticleSystem` | A fixed array of particle structs; nothing is allocated per frame |
 | **Strategy (input readers)** | `IInputReader` with `KeyBoardReader`, `GamePadReader`, `ScriptedInputReader` | `Hero` does not know which device is used; capture mode swaps in a script |
 | **Command / InputState** | `InputState` (readonly record struct), `InputBindings` | Device-free description of what the player wants this frame; key rebinding only touches `InputBindings` |
 | **Composite reader** | `CompositeInputReader` (and `PolledInput` as a wrapper) | Keyboard and gamepad work at the same time; one read per frame for everyone |
-| **Camera** | `Camera2D` | Follows the hero, clamped to the level size; the HUD is drawn without it |
+| **Camera** | `Camera2D` | Follows the hero, clamped to the level size, with a decaying screen shake; the HUD is drawn without it |
 | **Mediator / Facade** | `IGameContext` (implemented by `Game1`), `LevelManager` | States see a narrow interface instead of `Game1`; one API over the level |
 | **Template Method** | `Enemy` with `Snail`, `Bat` | Shared drawing, animation and kill; each enemy adds its own behaviour |
 
@@ -38,10 +40,12 @@ classDiagram
         +ScaleMatrix
         +ViewTransform
         +Camera
+        +Particles
         +Settings
         +Events
         +Stats
         +Input
+        +FadeSeconds
         +ChangeState(IGameState)
         +ResetGame()
         +RestartLevel()
@@ -58,6 +62,10 @@ classDiagram
     class PauseState
     class GameOverState
     class WinState
+    class TransitionState {
+        +Current
+        +Alpha
+    }
 
     Game1 ..|> IGameContext : Mediator
     Game1 --> IGameState : current state (State)
@@ -67,6 +75,14 @@ classDiagram
     IGameState <|.. PauseState
     IGameState <|.. GameOverState
     IGameState <|.. WinState
+    IGameState <|.. TransitionState : Decorator
+    TransitionState o-- IGameState : fades from and to
+    class ScreenFade {
+        +Alpha
+        +Update(dt)
+    }
+    TransitionState --> ScreenFade : timing, overlay
+    PlayingState --> ScreenFade : level to level
 
     %% ===== Hero: STATE, components =====
     class Hero {
@@ -115,6 +131,7 @@ classDiagram
         +MenuDown
         +Confirm
         +Back
+        +MutePressed
     }
     class InputBindings
     class KeyBoardReader
@@ -201,6 +218,8 @@ classDiagram
     %% ===== Camera and HUD =====
     class Camera2D {
         +Follow(target, dt)
+        +Shake(amount)
+        +UpdateShake(dt)
         +GetMatrix()
     }
     class UIManager
@@ -218,9 +237,38 @@ classDiagram
     class GameStats {
         +Tick(seconds)
     }
+    class AudioManager {
+        +Update()
+    }
+    class SfxSynth {
+        <<static>>
+    }
+    class MusicComposer {
+        <<static>>
+    }
+    class ParticleSystem {
+        +Spawn(...)
+        +Update(dt)
+        +Draw(SpriteBatch)
+    }
+    class GameSettings {
+        +MusicVolume
+        +SfxVolume
+        +Muted
+        +ReduceMotion
+    }
 
     IEventBus <|.. GameEvents : Observer
     GameStats ..> IEventBus : subscribes
+    AudioManager ..> IEventBus : subscribes
+    ParticleSystem ..> IEventBus : subscribes (Object Pool)
+    Game1 ..> IEventBus : camera shake on hits
+    AudioManager --> SfxSynth : effects
+    AudioManager --> MusicComposer : music per level
+    AudioManager --> GameSettings : volume, mute
+    Camera2D --> GameSettings : ReduceMotion
+    IGameContext --> ParticleSystem : Particles
+    Game1 --> AudioManager : owns (not in capture mode)
     Hero ..> IEventBus : publishes
     Cherry ..> IEventBus : publishes
     LevelManager ..> IEventBus : publishes
@@ -239,15 +287,33 @@ All events are small immutable records in `Project1/Project1/Systems/Events/Game
 | `GameStarted` | `Game1.ResetGame` |
 | `LevelStarted`, `DoorOpened` (last cherry taken) | `LevelManager` |
 | `LevelCompleted` | `PlayingState` |
+| `ReturnedToMenu` | `PauseState` and `WinState` (MENU button) |
 | `CherryCollected` | `Cherry` |
 | `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroJumped`, `HeroLanded` | `Hero` |
 | `ButtonClicked` | `Button.IsClicked(matrix, events)`, used by every menu state |
 
-`GameStats` is the first subscriber (deaths, hits, cherries and time per level). Audio, particles and the save file can subscribe the same way in later sprints.
+Subscribers:
+
+| Subscriber | Listens to | Does |
+|---|---|---|
+| `GameStats` | `GameStarted`, `LevelStarted`, `CherryCollected`, `HeroHurt`, `HeroDied` | Deaths, hits, cherries and time per level |
+| `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
+| `ParticleSystem` | `CherryCollected`, `EnemyStomped`, `HeroLanded`, `HeroHurt`, `LevelStarted` | Spawns sparkles, puffs, dust and sparks from a fixed pool; a new level clears them |
+| `Game1` (camera) | `HeroHurt`, `HeroDied`, `EnemyStomped` | `Camera2D.Shake`: big for a hit or death, small for a stomp |
+
+The save file of a later sprint can subscribe the same way.
+
+## Sound
+
+`SfxSynth` (square, pulse, triangle and noise waves with a pitch slide and a volume envelope) and `MusicComposer` (a four bar melody, bass and hi-hat from a note table, one track per level, repeated when there are more levels than tracks) produce plain 16 bit samples and have no MonoGame types, so they are unit tested. `AudioManager` wraps them in `SoundEffect`s and applies `GameSettings.MusicVolume`, `SfxVolume` and `Muted`. Without an audio device it switches itself off. It is not created in capture mode or in tests. `Game1.UnloadContent` disposes it (music instance and every `SoundEffect`).
+
+## Screen changes
+
+`Game1.ChangeState` does not swap the state at once. It creates a `TransitionState(from, to, 0.3 s)`: the old state is drawn frozen and fades to black (first half), then the new state is drawn and updated while the black fades away (second half), then the new state becomes the current one. A change requested during a fade starts from the state that is on screen. The timing and the black overlay are a small `ScreenFade` class. Going to the next level is not a state change: `PlayingState` runs its own `ScreenFade` (the finished level is frozen while it goes dark, the next level is loaded at black and plays while the black fades away). Both use `IGameContext.FadeSeconds`; capture mode sets it to 0, and so does the fake context in the tests unless a test sets it.
 
 ## Input flow
 
 1. `Game1.Update` calls `PolledInput.Poll()` once per frame. That reads the `CompositeInputReader` (keyboard + gamepad) or, in capture mode, the `ScriptedInputReader`.
-2. The resulting `InputState` is shared: `Hero` reads it through `IInputReader.ReadInput()` (movement, jump), the states read it through `IGameContext.Input` (pause in `PlayingState` and `PauseState`, back in `StartState`).
+2. The resulting `InputState` is shared: `Hero` reads it through `IInputReader.ReadInput()` (movement, jump), the states read it through `IGameContext.Input` (pause in `PlayingState` and `PauseState`, back in `StartState`), and `Game1` reads `MutePressed` (key M, pad Back) to toggle `GameSettings.Muted` in every state.
 3. "Pressed" fields are edges (true on the first frame only), so no state has to remember the previous key state.
 4. Menus are mouse-only for now: buttons read `Mouse` inside `Button`. The readers already fill `MenuUp`, `MenuDown` and `Confirm`, but no state reads them yet. Keyboard and gamepad menu navigation is backlog item M5 (Sprint 5).

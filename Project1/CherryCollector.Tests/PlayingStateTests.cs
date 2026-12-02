@@ -24,7 +24,8 @@ namespace CherryCollector.Tests
             Stats = new GameStats(Events);
             Levels = TestWorld.EmptyLevel(levelObjects);
             Hero = TestWorld.CreateHero(_input, Levels, new Vector2(100, 100), events: Events);
-            UI = new UIManager(null, Hero, Levels);
+            UI = new UIManager(null, Hero, Levels, Settings);
+            Particles = new ParticleSystem(Events);
         }
 
         public IGameState ChangedTo { get; private set; }
@@ -33,6 +34,7 @@ namespace CherryCollector.Tests
         public Hero Hero { get; }
         public LevelManager Levels { get; }
         public UIManager UI { get; }
+        public ParticleSystem Particles { get; }
         public SpriteFont Font => null;
         public Matrix ScaleMatrix => Matrix.Identity;
         public Matrix ViewTransform => Matrix.Identity;
@@ -41,6 +43,9 @@ namespace CherryCollector.Tests
         public IEventBus Events { get; }
         public GameStats Stats { get; }
         public InputState Input { get; set; }
+
+        /// <summary>0 (the default) = no fades, the next level starts at once.</summary>
+        public float FadeSeconds { get; set; }
 
         public void ChangeState(IGameState newState) => ChangedTo = newState;
         public void ResetGame() { }
@@ -102,6 +107,30 @@ namespace CherryCollector.Tests
             Assert.Equal(2, context.Levels.CurrentLevelNumber);
             Assert.Equal(1, Assert.Single(completed).LevelNumber);
             Assert.Equal(context.Levels.SpawnPoint, context.Hero.Position);
+            Assert.Null(context.ChangedTo);
+        }
+
+        [Fact]
+        public void Update_HeroInOpenDoorWithFades_FreezesTheLevelWhileItGoesDark_ThenStartsTheNextLevelAtBlack()
+        {
+            var door = new Door(null, new Vector2(100, 200));
+            var context = new FakeGameContext(door) { FadeSeconds = 0.3f };
+            context.Hero.Respawn(new Vector2(100, 180));
+            var completed = new List<LevelCompleted>();
+            context.Events.Subscribe<LevelCompleted>(completed.Add);
+            var state = new PlayingState();
+
+            state.Update(context, TestWorld.Frame()); // enters the door: the fade starts
+            Vector2 heroInDoor = context.Hero.Position;
+            for (int i = 0; i < 5; i++) state.Update(context, TestWorld.Frame()); // 0.08 s more: still going dark
+
+            Assert.Equal(1, context.Levels.CurrentLevelNumber);
+            Assert.Equal(heroInDoor, context.Hero.Position); // frozen, so the hero cannot leave the door twice
+
+            for (int i = 0; i < 20; i++) state.Update(context, TestWorld.Frame()); // past the black middle and the fade in
+
+            Assert.Equal(2, context.Levels.CurrentLevelNumber);
+            Assert.Equal(1, Assert.Single(completed).LevelNumber);
             Assert.Null(context.ChangedTo);
         }
 

@@ -34,7 +34,8 @@ namespace CherryCollector.Entities.World
     ///     • IInputReader: Abstracts player input (keyboard, gamepad, etc.); read once per
     ///       Update into an InputState that NormalState and PhysicsManager use
     ///     • IEventBus: Hero publishes EnemyStomped, HeroHurt, HeroDied, HeroJumped, HeroLanded
-    ///     • CollisionManager: Detects collisions with world objects     
+    ///     • SquashStretch: Draw scale at jump and landing (the hitbox never changes)
+    ///     • CollisionManager: Detects collisions with world objects
     ///     • LevelManager: Provides access to current level objects (private)
     ///     • GameSettings: Provides MaxLives (normal or hardcore)  
     ///   DESIGN PATTERNS APPLIED:     
@@ -108,6 +109,7 @@ namespace CherryCollector.Entities.World
         private readonly CollisionManager _collisionManager;
         private readonly GameSettings _settings;
         private readonly IEventBus _events;
+        private readonly SquashStretch _squash = new SquashStretch();
 
         /// <summary>Current velocity (read-only view of the physics state).</summary>
         public Vector2 Velocity => _physicsManager.Velocity;
@@ -174,9 +176,20 @@ namespace CherryCollector.Entities.World
             _physicsManager.WorldWidth = _levelManager.LevelWidth; // the hero may walk to the level's edge, not the screen's
             _physicsManager.Update(this, Input, _levelManager.CurrentLevelObjects, gameTime);
 
-            if (_physicsManager.JumpedThisUpdate) _events.Publish(new HeroJumped(Position));
-            if (_physicsManager.LandedThisUpdate) _events.Publish(new HeroLanded(Position));
+            if (_physicsManager.JumpedThisUpdate)
+            {
+                _squash.Jump();
+                _events.Publish(new HeroJumped(Feet));
+            }
+            if (_physicsManager.LandedThisUpdate)
+            {
+                _squash.Land();
+                _events.Publish(new HeroLanded(Feet));
+            }
         }
+
+        /// <summary>Bottom center of the hero: where dust and landing effects belong.</summary>
+        private Vector2 Feet => new Vector2(Position.X + Width / 2f, Position.Y + Height);
 
         /// <summary>Cuts a rising jump short (called by DeadState).</summary>
         public void StopJump()
@@ -193,6 +206,7 @@ namespace CherryCollector.Entities.World
         public void Update(GameTime gameTime)
         {
             Input = _inputReader.ReadInput(); // once per frame: the pressed fields are edges
+            _squash.Update((float)gameTime.ElapsedGameTime.TotalSeconds);
             _previousBottom = Position.Y + Height;
             _currentState.Update(this, gameTime);
 
@@ -261,6 +275,7 @@ namespace CherryCollector.Entities.World
             // Clean reset of physics
             _physicsManager.Reset();
             AnimationManager.Reset();
+            _squash.Reset();
 
             SetState(new NormalState());
         }
@@ -269,7 +284,7 @@ namespace CherryCollector.Entities.World
         {
             Lives--;
             _hurtTimer = HurtCooldown;
-            _events.Publish(new HeroHurt(Lives));
+            _events.Publish(new HeroHurt(Lives, Bounds.Center.ToVector2()));
 
             if (Lives <= 0) SetState(new DeadState());
             else
@@ -303,7 +318,11 @@ namespace CherryCollector.Entities.World
             if (anim?.CurrentFrame == null) return;
 
             var effect = AnimationManager.FacingLeft ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-            spriteBatch.Draw(anim.Texture, Position, anim.CurrentFrame.SourceRectangle, Color.White, 0f, Vector2.Zero, 1f, effect, 0f);
+
+            // Squash and stretch scale around the bottom center, so the feet stay on the ground
+            var source = anim.CurrentFrame.SourceRectangle;
+            var origin = new Vector2(source.Width / 2f, source.Height);
+            spriteBatch.Draw(anim.Texture, Position + origin, source, Color.White, 0f, origin, _squash.Scale, effect, 0f);
         }
     }
 }

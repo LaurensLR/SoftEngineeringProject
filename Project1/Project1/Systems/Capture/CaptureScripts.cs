@@ -44,6 +44,7 @@ namespace CherryCollector.Systems.Capture
                 .Shot(3, "menu")
                 .Do(10, game => game.ResetGame())
                 .Shot(16, "level1_start")
+                .Shot(68, "level1_landing")
                 .Shot(135, "level1_run")
                 .Do(140, game => game.ChangeState(new PauseState(game.Font, new PlayingState())))
                 .Shot(146, "pause")
