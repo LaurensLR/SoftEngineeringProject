@@ -55,6 +55,12 @@ namespace CherryCollector.Systems.Events
     /// <summary>A crumbling block shook long enough and fell away (published by CrumblingBlock).</summary>
     public readonly record struct BlockCrumbled(Vector2 Position);
 
+    /// <summary>A frog jumped; Position is its feet (published by Frog).</summary>
+    public readonly record struct FrogJumped(Vector2 Position);
+
+    /// <summary>A turret fired a shot; Position is the muzzle (published by Turret).</summary>
+    public readonly record struct TurretFired(Vector2 Position);
+
     /// <summary>The hero fell out of the level, lost a life and was put back at the last checkpoint
     /// or the level start; Position is where it stands now, so the camera can jump there (published by Hero).</summary>
     public readonly record struct HeroRespawned(Vector2 Position);

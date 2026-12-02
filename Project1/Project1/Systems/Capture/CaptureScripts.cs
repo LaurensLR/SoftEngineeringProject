@@ -1,4 +1,5 @@
 ﻿using CherryCollector.States.GameStates;
+using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using System;
 
@@ -8,7 +9,8 @@ namespace CherryCollector.Systems.Capture
     ///   CaptureScripts CLASS - THE AVAILABLE DEMOS
     ///   PURPOSE:
     ///   Creates a CaptureScript by name. "tour" visits every screen of the game:
-    ///   menu, level 1 (intro + run), pause, level 2, level 3, game over and win.
+    ///   menu, level 1 (intro + run), pause, levels 2 and 3, one picture of each new
+    ///   level 4 to 8 (the hero is placed at a spot that shows its mechanic), game over and win.
     ///   DESIGN PATTERNS APPLIED:
     ///   [FACTORY METHOD] Create(name) hides how a script is built.
     ///   SOLID PRINCIPLES APPLIED:
@@ -30,7 +32,7 @@ namespace CherryCollector.Systems.Capture
 
         private static CaptureScript Tour()
         {
-            var script = new CaptureScript("tour") { EndFrame = 330 };
+            var script = new CaptureScript("tour") { EndFrame = 766 };
 
             // Hero runs right all the time and jumps in bursts (jump held = higher jump)
             script.Input
@@ -38,7 +40,7 @@ namespace CherryCollector.Systems.Capture
                 .At(30, 1, true).At(64, 1)
                 .At(95, 1, true).At(125, 1)
                 .At(160, 1, true).At(190, 1)
-                .At(230, 1, true).At(260, 1);
+                .At(230, 1, true).At(240, 0); // then it stands still; the later pictures place it by hand
 
             return script
                 .Shot(3, "menu")
@@ -52,12 +54,30 @@ namespace CherryCollector.Systems.Capture
                 .Shot(215, "level2")
                 .Do(220, AdvanceLevel)
                 .Shot(228, "level3_start")
-                .Do(232, JumpIntoWideLevel)
-                .Shot(300, "level3_scrolled")
-                .Do(310, game => game.ChangeState(new GameOverState(game.Font)))
-                .Shot(314, "gameover")
-                .Do(320, game => game.ChangeState(new WinState(game.Font)))
-                .Shot(324, "win");
+                .Do(232, game => Teleport(game, 56, 24))
+                .Shot(254, "level3_scrolled")
+                // Sprint 4 levels: start the level, then place the hero where its mechanic is
+                .Do(256, AdvanceLevel)
+                .Shot(278, "level4_start")
+                .Do(280, game => Teleport(game, 66, 22))
+                .Shot(352, "level4_planks_and_flag") // the level banner is gone after 1.5 s
+                .Do(354, AdvanceLevel)
+                .Do(358, game => Teleport(game, 59, 19))
+                .Shot(450, "level5_moving_platform")
+                .Do(452, AdvanceLevel)
+                .Do(456, game => Teleport(game, 40, 21))
+                .Shot(548, "level6_crumbling_and_frog")
+                .Do(550, AdvanceLevel)
+                .Do(554, game => Teleport(game, 80, 20))
+                .Shot(646, "level7_turret_shot")
+                .Do(648, game => game.Events.Publish(new GoldenCherryCollected(Vector2.Zero)))
+                .Do(650, AdvanceLevel)
+                .Do(654, game => Teleport(game, 100, 26))
+                .Shot(746, "level8_mixed")
+                .Do(750, game => game.ChangeState(new GameOverState(game.Font)))
+                .Shot(754, "gameover")
+                .Do(758, game => game.ChangeState(new WinState(game.Font)))
+                .Shot(762, "win");
         }
 
         // Same steps PlayingState takes when a door is entered
@@ -70,11 +90,12 @@ namespace CherryCollector.Systems.Capture
             game.ChangeState(new PlayingState());
         }
 
-        // Level 3 is 90 columns wide. The scripted hero cannot walk across it in time, so it is
-        // placed halfway; the camera then scrolls (smoothly) from the start of the level to it.
-        private static void JumpIntoWideLevel(Game1 game)
+        // The scripted hero cannot walk across a wide level in time, so it is placed at a tile
+        // (column, row) and the camera jumps to it. It falls onto whatever is below.
+        private static void Teleport(Game1 game, int column, int row)
         {
-            game.Hero.Respawn(new Vector2(900, 380));
+            game.Hero.Respawn(new Vector2(column * 16, row * 16));
+            game.FocusCameraOnHero();
         }
     }
 }

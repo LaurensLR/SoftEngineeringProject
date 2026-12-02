@@ -150,7 +150,16 @@ namespace CherryCollector.Levels
             return CurrentLevelObjects.OfType<Door>().Any(d => d.Overlaps(heroBounds));
         }
 
-        // IWorldQuery: solid blocks around an object (used by the Snail)
+        /// <summary>The center of the hero (IWorldQuery). Hero sets it every frame; far away until the hero has moved in.</summary>
+        public Vector2 HeroCenter { get; set; } = new Vector2(-10000, -10000);
+
+        /// <summary>Adds an object to the current level (IWorldQuery), e.g. the shots of a turret.</summary>
+        public void Spawn(IGameObject obj)
+        {
+            CurrentLevelObjects.Add(obj);
+        }
+
+        // IWorldQuery: solid blocks around an object (used by the Snail and the Frog)
         public bool IsSolidAt(Rectangle area)
         {
             return SolidBlocksIn(area).Any();

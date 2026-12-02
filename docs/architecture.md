@@ -19,7 +19,8 @@ This page shows the main classes and which design pattern each part uses. It mat
 | **Mediator / Facade** | `IGameContext` (implemented by `Game1`), `LevelManager` | States see a narrow interface instead of `Game1`; one API over the level |
 | **Capability interfaces (ISP)** | `IStandable`, `ICarrier`, `ICollectable` | `Hero` tells whatever is under its feet that it is stood on (crumbling block), is carried by it (moving platform); `LevelManager` removes anything collected. None of them knows the concrete types |
 | **State (inside an object)** | `CrumblingBlock` with `CrumbleState` | Solid, Shaking, Gone driven by one timer; `CollisionType` follows the state, so physics needs no special case |
-| **Template Method** | `Enemy` with `Snail`, `Bat` | Shared drawing, animation and kill; each enemy adds its own behaviour |
+| **Template Method** | `Enemy` with `GroundEnemy`, `Snail`, `Frog`, `Bat`, `Turret` | Shared drawing, animation and kill in `Enemy`; `GroundEnemy` adds gravity and landing for `Snail` and `Frog`; each enemy adds its own behaviour |
+| **Object Pool** | `Turret` with `Projectile` | A turret makes three shots once and reuses them (`IsActive`), so shooting allocates nothing in the frame loop |
 
 ## Class diagram
 
@@ -180,6 +181,10 @@ classDiagram
     }
     class IWorldQuery {
         <<interface>>
+        +IsSolidAt(Rectangle)
+        +SolidBlocksIn(Rectangle)
+        +HeroCenter
+        +Spawn(IGameObject)
     }
 
     LevelManager --> Level : Facade over
@@ -199,7 +204,15 @@ classDiagram
     class Enemy {
         <<abstract>>
     }
+    class GroundEnemy {
+        <<abstract>>
+        #ApplyGravity(dt)
+        #MoveHorizontally(dx)
+    }
     class Snail
+    class Frog
+    class Turret
+    class Projectile
     class Bat
     class Cherry
     class Door
@@ -212,9 +225,15 @@ classDiagram
     IGameObject <|.. Door
     IGameObject <|.. Spike
     IGameObject <|.. Tile
-    Enemy <|-- Snail : Template Method
+    Enemy <|-- GroundEnemy : Template Method
+    GroundEnemy <|-- Snail
+    GroundEnemy <|-- Frog
     Enemy <|-- Bat : Template Method
-    Snail --> IWorldQuery
+    Enemy <|-- Turret : Template Method
+    IGameObject <|.. Projectile
+    Turret o-- Projectile : pool of 3
+    GroundEnemy --> IWorldQuery
+    Turret --> IWorldQuery
     Level --> IGameObject : creates
 
     %% ===== Sprint 4 objects =====
@@ -334,13 +353,15 @@ All events are small immutable records in `Project1/Project1/Systems/Events/Game
 | `CheckpointReached` | `Checkpoint` (`LevelManager` listens too: it remembers the respawn point and lowers the other flags) |
 | `SpringBounced`, `HeroRespawned` | `Hero` |
 | `BlockCrumbled` | `CrumblingBlock` |
+| `FrogJumped` | `Frog` |
+| `TurretFired` | `Turret` |
 
 Subscribers:
 
 | Subscriber | Listens to | Does |
 |---|---|---|
 | `GameStats` | `GameStarted`, `LevelStarted`, `CherryCollected`, `GoldenCherryCollected`, `HeroHurt`, `HeroDied` | Deaths, hits, cherries, golden cherries (collected and available) and time per level |
-| `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu`, `GoldenCherryCollected`, `SpringBounced`, `CheckpointReached`, `ExtraLifeCollected`, `BlockCrumbled` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
+| `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu`, `GoldenCherryCollected`, `SpringBounced`, `CheckpointReached`, `ExtraLifeCollected`, `BlockCrumbled`, `FrogJumped`, `TurretFired` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
 | `ParticleSystem` | `CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `EnemyStomped`, `HeroLanded`, `HeroHurt`, `LevelStarted` | Spawns sparkles, puffs, dust and sparks from a fixed pool; a new level clears them |
 | `Game1` (camera) | `HeroHurt`, `HeroDied`, `EnemyStomped`, `HeroRespawned` | `Camera2D.Shake`: big for a hit or death, small for a stomp; `Snap` to the hero after a respawn |
 
@@ -349,6 +370,7 @@ The save file of a later sprint can subscribe the same way.
 ## Platforms, blocks and pads
 
 - **Physics:** `PhysicsManager` treats `CollisionType.OneWay` (`OneWayPlatform`, `MovingPlatform`) as solid only for a body that is falling or standing with its feet at or above the top. A fresh `InputState.DropPressed` while grounded switches one-way platforms off for 0.2 s. `ApplySpringBounce` launches at -650 (about 140 px, a jump is 67 px).
+- **Enemies that look at the hero or shoot:** `IWorldQuery` has `HeroCenter` (set by `Hero` each frame, through `LevelManager`) and `Spawn(obj)`. `Frog` reads `HeroCenter` to decide whether to jump and which way; `Turret` reads it for its range and calls `Spawn` once, on its first update, to add its three `Projectile`s to the level (the level is not complete while its objects are made, so the constructor cannot). A `Projectile` has the `Enemy` collision type, so the hero's existing rule (a hit costs a life, knockback away from the object) applies; it is not an `Enemy`, so it cannot be stomped. Inactive projectiles have empty bounds and draw nothing.
 - **What is under the feet:** edge contact is no overlap, so `OnCollision` never fires for a floor. After its collision check `Hero.FeelTheGround` looks at a 2 px strip below the feet: `IStandable`s get `OnStoodOn()` (crumbling block), the first `ICarrier` becomes the carrier. Next frame `Hero.Update` moves by `carrier.Delta` (whole pixels the platform moved in `LevelManager.Update`, which runs before the hero) through `PhysicsManager.Carry` before its own physics, so a wall stops the hero and the platform slides away.
 - **Moving platform pieces:** every `=` / `|` is a 16 px `MovingPlatform` whose position is a ping-pong function of its own timer, so neighbours stay together without knowing each other.
 - **Spring:** `Spring` is non-solid (`CollisionType.Spring`); `Hero.OnCollision` bounces when the vertical speed is not upwards and publishes `SpringBounced`.

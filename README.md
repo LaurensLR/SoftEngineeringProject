@@ -2,7 +2,7 @@
 
 A 2D pixel platformer made with MonoGame (C#, .NET 8) for the Software Engineering course. You play a small
 white hero in a dungeon: collect every cherry in a level, dodge spikes and enemies, then walk into the door to
-reach the next level. The game has three levels, a start menu, a pause menu, game over and win screens, and a
+reach the next level. The game has eight levels, a start menu, a pause menu, game over and win screens, and a
 hardcore mode with one life.
 
 The assembly is called `CherryCollector`. The code is written to show SOLID principles and design patterns (see
@@ -45,11 +45,28 @@ Rules in short:
 | `H` | **Extra life:** a heart, +1 life up to the maximum (3, or 1 in hardcore). At full lives it stays for later. |
 | `%` | **Crumbling block:** solid, but 0.5 s after you stand on it, it shakes and falls away. It is back after 3 s. |
 | `J` | **Spring pad:** touch it for a big bounce, more than twice as high as a jump. |
+| `G` | **Frog:** every 1.8 s, when you are within 10 tiles, it crouches (a warning) and then jumps one arc towards you. Stomp it from above. |
+| `T` | **Turret:** fires a slow shot every 2.5 s while you are within 30 tiles. It faces away from the wall it is built against (left when it has no wall, or walls on both sides). A shot costs a life and is stopped by walls. You can stomp the turret. |
 | `*` | **Golden cherry:** optional, the door does not need it. The win screen shows how many you found. |
+
+## Levels
+
+| # | Name | Size | What it teaches |
+|---|---|---|---|
+| 1 | Parkour Basics | 50 x 30 | Jumping, spikes, cherries |
+| 2 | Enter the Snail | 50 x 30 | Ground enemies, stomping |
+| 3 | Terror from Above | 90 x 30 | Bats, the scrolling camera |
+| 4 | Planks and Flags | 104 x 30 | One-way platforms (also dropping through one into a closed room), a checkpoint before a pit of planks |
+| 5 | Lifts and Springs | 112 x 30 | A spring up to a ledge, a horizontal and a vertical moving platform, a second spring to a high ledge |
+| 6 | Shaky Ground | 104 x 30 | Crumbling blocks as a bridge and as stairs, frogs |
+| 7 | Crossfire | 100 x 30 | Turrets (cover, stomping one, shots across stairs), an extra life |
+| 8 | The Long Way Home | 150 x 30 | Everything mixed, with a snail and a bat |
+
+Levels 4 to 8 each hide one golden cherry (levels 1 to 3 have none), so the win screen shows `GOLDEN CHERRIES x/5`.
 
 ## Game feel
 
-- **Sound:** jump, stomp, cherry, hurt, door, death, button click, level complete, spring, checkpoint, extra life and crumble effects, plus one looping
+- **Sound:** jump, stomp, cherry, hurt, door, death, button click, level complete, spring, checkpoint, extra life, crumble, frog jump and turret shot effects, plus one looping
   chiptune track per level. There are no audio files: everything is generated at start-up by `SfxSynth` and
   `MusicComposer` (square, triangle and noise waves), so there are no audio credits. If there is no audio device the
   game just runs silent. `M` mutes; the volumes are in `GameSettings` for the later settings menu.
@@ -69,7 +86,7 @@ pipeline, so it needs an internet connection once. The game starts fullscreen; p
 
 ## How to test
 
-Unit tests (xUnit) cover physics, the hero, the platforms, checkpoints, pickups, crumbling blocks and springs, levels and level loading, snails, the camera and its shake, settings, screen scaling, the input readers, the event bus, the generated sound, the particle pool, the fade and `PlayingState` (driven with a fake `IGameContext`). They need no window:
+Unit tests (xUnit) cover physics, the hero, the platforms, checkpoints, pickups, crumbling blocks and springs, levels and level loading, snails, frogs, turrets and their shots, the camera and its shake, settings, screen scaling, the input readers, the event bus, the generated sound, the particle pool, the fade and `PlayingState` (driven with a fake `IGameContext`). They need no window:
 
     dotnet test Project1/Project1.sln
 
@@ -79,7 +96,7 @@ request.
 ### Capture mode
 
 Capture mode checks the game without playing it. The game starts windowed at 800x480 with a fixed 60 fps step,
-plays a scripted demo (menu, level 1, pause, level 2, level 3 at the start and scrolled by the camera, game over, win), saves numbered PNG screenshots and
+plays a scripted demo (menu, level 1, pause, level 2, level 3 at the start and scrolled by the camera, one picture of each of levels 4 to 8, game over, win with the golden cherry line), saves numbered PNG screenshots and
 exits by itself:
 
     powershell -File Project1/capture.ps1 captures
@@ -97,24 +114,25 @@ starts normally.
 | Pattern | Where |
 |---|---|
 | **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state; states get an `IGameContext`, never `Game1`). `IHeroState` with `NormalState` and `DeadState` for the hero. |
-| **Factory** (with a registry) | `LevelObjectFactory` keeps a `Dictionary<char, Func<Vector2, IWorldQuery, IGameObject>>` and knows no object types itself. `DefaultObjects.Register` (called from Game1) links `#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat, `-` `=` `|` platforms, `F` flag, `H` heart, `%` crumbling block, `J` spring and `*` golden cherry to their creators; unknown characters are ignored. `P` is the hero spawn and creates no object. A new object type is one `Register` line. |
+| **Factory** (with a registry) | `LevelObjectFactory` keeps a `Dictionary<char, Func<Vector2, IWorldQuery, IGameObject>>` and knows no object types itself. `DefaultObjects.Register` (called from Game1) links `#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat, `-` `=` `|` platforms, `F` flag, `H` heart, `%` crumbling block, `J` spring, `*` golden cherry, `G` frog and `T` turret to their creators; unknown characters are ignored. `P` is the hero spawn and creates no object. A new object type is one `Register` line. |
 | **Repository** | `ILevelRepository` is the source of level maps; `Level` only parses what it gets. `FileLevelRepository` reads `Content/Levels/levelN.txt` (sorted by number), `InMemoryLevelRepository` is used in the tests. |
 | **Camera** | `Camera2D` follows the hero with a lerp and is clamped to the level size (taken from the map, not from a screen constant). `PlayingState` draws the world with camera matrix * screen scale and the HUD with the screen scale only, so the HUD stays fixed. A level smaller than the screen is centered. |
-| **Observer** | Event bus: `IEventBus` / `GameEvents` with typed events (`CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroRespawned`, `HeroJumped`, `HeroLanded`, `LevelStarted`, `LevelCompleted`, `DoorOpened`, `ButtonClicked`, `GameStarted`). Entities publish; the subscribers are `GameStats` (deaths, hits, cherries, time per level), `AudioManager` (sound and music), `ParticleSystem` (effects), and `Game1` for the camera shake. No entity references any of them. `Hero` also raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
+| **Observer** | Event bus: `IEventBus` / `GameEvents` with typed events (`CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `FrogJumped`, `TurretFired`, `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroRespawned`, `HeroJumped`, `HeroLanded`, `LevelStarted`, `LevelCompleted`, `DoorOpened`, `ButtonClicked`, `GameStarted`). Entities publish; the subscribers are `GameStats` (deaths, hits, cherries, time per level), `AudioManager` (sound and music), `ParticleSystem` (effects), and `Game1` for the camera shake. No entity references any of them. `Hero` also raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
 | **Object Pool** | `ParticleSystem` creates its array of particle structs once. Spawning takes a free slot, expiring frees it, a full pool drops new particles, so no allocation happens per frame. |
 | **Decorator** | `TransitionState` is an `IGameState` that wraps the old and the new state and draws a black fade on top. `Game1.ChangeState` puts it in; no existing state changed. (`PauseState` also draws the frozen `PlayingState` and adds a dark overlay in the same way.) |
 | **Strategy** | `IInputReader` with `KeyBoardReader` (keys from `InputBindings`), `GamePadReader` and `ScriptedInputReader` (capture mode). Game1 also has two reset strategies (`ResetGame`, `RestartLevel`). |
 | **Command** | `InputState` (move, jump held/pressed, down held / drop pressed, pause, menu up/down, confirm, back) is the device-free command that Hero, `PhysicsManager` and the states consume; nobody outside the readers reads `Keyboard`. |
 | **Composite** | `CompositeInputReader` merges keyboard and gamepad into one `IInputReader`; `PolledInput` reads it once per frame so the "pressed" edges are seen by everyone. |
-| **Template Method** | `Enemy` is the abstract base (shared drawing, animation, kill), `Snail` and `Bat` supply their own behaviour. |
+| **Template Method** | `Enemy` is the abstract base (shared drawing, animation, kill), `Snail`, `Bat`, `Frog` and `Turret` supply their own behaviour. `GroundEnemy` sits between: the gravity and landing that `Snail` and `Frog` share. |
+| **Object Pool** | `Turret` makes three `Projectile`s once and reuses them, so shooting allocates nothing (like the particle pool). |
 | **Facade / Mediator** | `LevelManager` gives the states one simple API over the level (cherries, doors, spawn point) and implements `IWorldQuery`. `IGameContext` (implemented by `Game1`) is the narrow interface through which states reach the hero, levels, HUD, camera, events and input. |
-| **Dependency Injection** | Game1 builds everything and injects it: the `Hero` gets its input reader, managers, `GameSettings` and the event bus; snails get an `IWorldQuery` through the factory. |
+| **Dependency Injection** | Game1 builds everything and injects it: the `Hero` gets its input reader, managers, `GameSettings` and the event bus; snails, frogs and turrets get an `IWorldQuery` through the factory (a turret passes it on to its shots). |
 | **Component / Manager** | `PhysicsManager`, `CollisionManager` and `AnimationManager` hold one concern each; Hero and enemies delegate to them. |
 | **Composite interfaces** | `IGameObject` combines `ICollidable`, `IUpdatable` and `IDrawable` (interface segregation). `IStandable` (reacts when the hero stands on it), `ICarrier` (carries the hero) and `ICollectable` (removed when taken) are small extras that only the objects that need them implement. |
 
 ## Adding a level or an object type
 
-**A level:** add `Project1/Project1/Content/Levels/level4.txt` (the next number). One character is one 16x16 tile;
+**A level:** add `Project1/Project1/Content/Levels/level9.txt` (the next number). One character is one 16x16 tile;
 the legend is in `Content/Levels/README.md`. Levels are loaded in number order (`level10` comes after `level9`), so no
 code changes. A level can be any size and rows may have different lengths. The camera scrolls when the level is
 bigger than the 800x480 screen. Each level needs one `P` (spawn) and a `D` (door).
@@ -127,7 +145,7 @@ itself stays unchanged.
 
     Project1/Project1/                the game (CherryCollector.csproj)
       Core/                           interfaces: IGameObject, ICollidable, IMovable, IWorldQuery, IGameContext ...
-      Entities/                       Hero, Door, Cherry, GoldenCherry, ExtraLife, Checkpoint, Spring, CrumblingBlock, OneWayPlatform, MovingPlatform, Spike, Tile, Enemy, Snail, Bat
+      Entities/                       Hero, Door, Cherry, GoldenCherry, ExtraLife, Checkpoint, Spring, CrumblingBlock, OneWayPlatform, MovingPlatform, Spike, Tile, Enemy, GroundEnemy, Snail, Bat, Frog, Turret, Projectile
       Levels/                         ILevelRepository (File/InMemory), Level, LevelObjectFactory, DefaultObjects, LevelManager
       States/                         game states and hero states
       Systems/                        physics, collision, camera, animation, UI, settings, capture mode

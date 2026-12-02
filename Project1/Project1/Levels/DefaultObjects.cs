@@ -11,7 +11,7 @@ namespace CherryCollector.Levels
     ///   The one place where map characters are linked to game objects:
     ///   # tile, ^ spike, C cherry, D door, S snail, B bat, - one-way platform,
     ///   = and | moving platforms (horizontal, vertical), F checkpoint flag, H extra life,
-    ///   % crumbling block, J spring pad, * golden cherry.
+    ///   % crumbling block, J spring pad, * golden cherry, G frog, T turret.
     ///   P (hero spawn) creates no object and is handled by Level.
     ///   Adding an object type means adding one Register line here (plus its texture);
     ///   LevelObjectFactory itself does not change.
@@ -22,7 +22,7 @@ namespace CherryCollector.Levels
     /// </summary>
     public static class DefaultObjects
     {
-        /// <param name="events">Given to the objects that publish events (cherries, golden cherries, flags, hearts, crumbling blocks); null = nobody listens.</param>
+        /// <param name="events">Given to the objects that publish events (cherries, golden cherries, flags, hearts, crumbling blocks, frogs, turrets); null = nobody listens.</param>
         public static LevelObjectFactory CreateFactory(LevelTextures textures, IEventBus events = null)
         {
             var factory = new LevelObjectFactory();
@@ -49,6 +49,8 @@ namespace CherryCollector.Levels
             factory.Register('%', (position, world) => new CrumblingBlock(position, events));
             factory.Register('J', (position, world) => new Spring(position));
             factory.Register('*', (position, world) => new GoldenCherry(position, events));
+            factory.Register('G', (position, world) => new Frog(position, world, events));
+            factory.Register('T', (position, world) => new Turret(position, world, events));
         }
     }
 }

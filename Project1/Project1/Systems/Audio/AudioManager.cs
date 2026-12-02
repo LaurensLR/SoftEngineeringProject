@@ -10,7 +10,7 @@ namespace CherryCollector.Systems.Audio
     ///   PURPOSE:
     ///   Plays the sound effects and the looping music of the level. It only listens to the
     ///   event bus (jump, stomp, cherry, hurt, door opened, death, button click, level
-    ///   completed, level started, returned to menu), so no game object knows it exists. All
+    ///   completed, level started, returned to menu, frog jump, turret shot and the Sprint 4 pickups), so no game object knows it exists. All
     ///   sounds are made at start-up by SfxSynth and MusicComposer; there are no audio files.
     ///   MUSIC:
     ///   LevelStarted starts the track of that level. HeroDied (game over), LevelCompleted
@@ -76,6 +76,8 @@ namespace CherryCollector.Systems.Audio
             events.Subscribe<CheckpointReached>(_ => Play(Sfx.Checkpoint));
             events.Subscribe<ExtraLifeCollected>(_ => Play(Sfx.ExtraLife));
             events.Subscribe<BlockCrumbled>(_ => Play(Sfx.Crumble));
+            events.Subscribe<FrogJumped>(_ => Play(Sfx.FrogJump));
+            events.Subscribe<TurretFired>(_ => Play(Sfx.Shoot));
             events.Subscribe<HeroDied>(_ =>
             {
                 StopMusic();

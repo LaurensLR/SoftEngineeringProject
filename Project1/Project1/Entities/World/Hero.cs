@@ -216,6 +216,7 @@ namespace CherryCollector.Entities.World
         public void Update(GameTime gameTime)
         {
             Input = _inputReader.ReadInput(); // once per frame: the pressed fields are edges
+            _levelManager.HeroCenter = Bounds.Center.ToVector2(); // frogs and turrets look at it
             // The platform moved before us this frame; walls still stop the hero
             if (_carrier != null) _physicsManager.Carry(this, _carrier.Delta.ToVector2(), _levelManager.CurrentLevelObjects);
             _squash.Update((float)gameTime.ElapsedGameTime.TotalSeconds);
@@ -331,6 +332,7 @@ namespace CherryCollector.Entities.World
         public void Respawn(Vector2 spawnPosition)
         {
             Position = spawnPosition;
+            _levelManager.HeroCenter = Bounds.Center.ToVector2();
             _carrier = null;
             _hurtTimer = 0;
             Speed = new Vector2(150f, 0);

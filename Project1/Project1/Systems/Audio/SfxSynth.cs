@@ -17,6 +17,8 @@ namespace CherryCollector.Systems.Audio
         Checkpoint,
         ExtraLife,
         Crumble,
+        FrogJump,
+        Shoot,
     }
 
     /// <summary>The wave shapes of the synthesizer.</summary>
@@ -153,6 +155,8 @@ namespace CherryCollector.Systems.Audio
                 case Sfx.Checkpoint: return Checkpoint();
                 case Sfx.ExtraLife: return ExtraLife();
                 case Sfx.Crumble: return Crumble();
+                case Sfx.FrogJump: return FrogJump();
+                case Sfx.Shoot: return Shoot();
                 default: throw new ArgumentOutOfRangeException(nameof(sfx), sfx, "No recipe for this sound.");
             }
         }
@@ -258,6 +262,24 @@ namespace CherryCollector.Systems.Audio
             var b = CreateBuffer(0.35f);
             AddTone(b, 0f, Wave.Noise, 900f, 400f, 0.3f, 0.3f, 1.2f);
             AddTone(b, 0f, Wave.Square, 120f, 60f, 0.3f, 0.2f);
+            return ToPcm(b);
+        }
+
+        // A short low "blup": a quick falling then rising croak
+        private static short[] FrogJump()
+        {
+            var b = CreateBuffer(0.2f);
+            AddTone(b, 0f, Wave.Triangle, 320f, 140f, 0.09f, 0.4f);
+            AddTone(b, 0.08f, Wave.Triangle, 140f, 380f, 0.11f, 0.4f, 1.2f);
+            return ToPcm(b);
+        }
+
+        // A dry "pew": a fast falling pulse with a puff of noise
+        private static short[] Shoot()
+        {
+            var b = CreateBuffer(0.22f);
+            AddTone(b, 0f, Wave.Pulse, 900f, 220f, 0.2f, 0.25f, 1.4f);
+            AddTone(b, 0f, Wave.Noise, 1500f, 800f, 0.06f, 0.15f);
             return ToPcm(b);
         }
 

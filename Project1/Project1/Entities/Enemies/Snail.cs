@@ -24,7 +24,7 @@ namespace CherryCollector.Entities.Enemies
     ///   updates it like any other object (no type checks).
     ///   GRAVITY:
     ///   A snail that is not standing on a block falls until it lands on the nearest
-    ///   floor. It only patrols while it stands on the floor.
+    ///   floor (GroundEnemy.ApplyGravity). It only patrols while it stands on the floor.
     ///   SOLID PRINCIPLES APPLIED:  
     ///   [S] Single Responsibility Principle (SRP):      
     ///   Snail ONLY handles snail-specific patrol behavior.  
@@ -36,24 +36,16 @@ namespace CherryCollector.Entities.Enemies
     ///       Snail receives an IWorldQuery - it doesn't create or own the world
     ///       data. This allows testing with a fake world.
     /// </summary>
-    public class Snail : Enemy
+    public class Snail : GroundEnemy
     {
-        private const float Gravity = 1500f;
-        private const float MaxFallSpeed = 600f;
-        private const float FellOutOfWorldY = 2000f; // a snail with no floor below is removed
-
-        private readonly IWorldQuery _world;
         private float _speed = 40f;
         private int _direction = 1; // 1 for right, -1 for left
-        private float _fallSpeed;
 
         // Physics bounds (slightly narrower than visual for a more forgiving hit)
         public override Rectangle Bounds => new Rectangle((int)Position.X, (int)Position.Y, 20, 16);
 
-        public Snail(Texture2D texture, Vector2 position, IWorldQuery world) : base(texture, position)
+        public Snail(Texture2D texture, Vector2 position, IWorldQuery world) : base(texture, position, world)
         {
-            _world = world;
-
             var walkAnim = new Animation(fps: 6, loop: true);
             walkAnim.AddFrame(new AnimationFrame(new Rectangle(10, 81, 25, 16)));
             walkAnim.AddFrame(new AnimationFrame(new Rectangle(58, 81, 25, 16)));
@@ -77,38 +69,7 @@ namespace CherryCollector.Entities.Enemies
                 Position = new Vector2(Position.X + _speed * _direction * dt, Position.Y);
             }
 
-            if (Position.Y > FellOutOfWorldY) Kill();
-
             AnimationManager.Update(new Vector2(_direction, 0), gameTime);
-        }
-
-        // Falls and lands flush on the first block below. Returns true while standing on one.
-        private bool ApplyGravity(float dt)
-        {
-            _fallSpeed = System.Math.Min(_fallSpeed + Gravity * dt, MaxFallSpeed);
-
-            float bottom = Position.Y + Bounds.Height;
-            float newY = Position.Y + _fallSpeed * dt;
-
-            // Rounding up detects contact exactly (tile edges are whole pixels)
-            var future = new Rectangle((int)Position.X, (int)System.Math.Ceiling(newY), Bounds.Width, Bounds.Height);
-
-            float? floorTop = null;
-            foreach (var block in _world.SolidBlocksIn(future))
-            {
-                if (block.Top < bottom - 0.01f) continue; // only blocks below the feet count
-                if (floorTop == null || block.Top < floorTop) floorTop = block.Top;
-            }
-
-            if (floorTop != null)
-            {
-                Position = new Vector2(Position.X, floorTop.Value - Bounds.Height);
-                _fallSpeed = 0;
-                return true;
-            }
-
-            Position = new Vector2(Position.X, newY);
-            return false;
         }
 
         private void CheckPatrol()
@@ -121,8 +82,8 @@ namespace CherryCollector.Entities.Enemies
             // 2. Edge Sensor: Checking if there is still floor ahead
             Rectangle edgeSensor = new Rectangle((int)Position.X + lookAhead, (int)Position.Y + 17, 5, 5);
 
-            bool wallHit = _world.IsSolidAt(wallSensor);
-            bool floorFound = _world.IsSolidAt(edgeSensor);
+            bool wallHit = World.IsSolidAt(wallSensor);
+            bool floorFound = World.IsSolidAt(edgeSensor);
 
             // Flip if we hit a wall OR if we reach the end of the platform
             if (wallHit || !floorFound)
