@@ -15,6 +15,8 @@ namespace CherryCollector.Systems.Input
     ///     JumpHeld    jump key is down (a longer hold gives a higher jump)
     ///     JumpPressed jump key went down this frame (edge)
     ///     PausePressed, MenuUp, MenuDown, Confirm, Back, MutePressed: went down this frame (edge)
+    ///     DownHeld    down key is down
+    ///     DropPressed down went down this frame (edge): drop through a one-way platform
     ///   Immutable value type: readers build a new one every frame.
     /// </summary>
     public readonly record struct InputState(
@@ -26,7 +28,9 @@ namespace CherryCollector.Systems.Input
         bool MenuDown = false,
         bool Confirm = false,
         bool Back = false,
-        bool MutePressed = false)
+        bool MutePressed = false,
+        bool DownHeld = false,
+        bool DropPressed = false)
     {
         /// <summary>Nothing pressed.</summary>
         public static InputState None => default;
@@ -46,7 +50,9 @@ namespace CherryCollector.Systems.Input
                 MenuDown || other.MenuDown,
                 Confirm || other.Confirm,
                 Back || other.Back,
-                MutePressed || other.MutePressed);
+                MutePressed || other.MutePressed,
+                DownHeld || other.DownHeld,
+                DropPressed || other.DropPressed);
         }
     }
 }

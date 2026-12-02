@@ -18,18 +18,23 @@ namespace CherryCollector.Tests
         private float _move;
         private bool _jump;
         private bool _wasJump;
+        private bool _down;
+        private bool _wasDown;
 
-        public void Set(float x, bool jump)
+        public void Set(float x, bool jump, bool down = false)
         {
             _move = x;
             _jump = jump;
+            _down = down;
         }
 
         public InputState ReadInput()
         {
             bool pressed = _jump && !_wasJump;
             _wasJump = _jump;
-            return new InputState(_move, _jump, pressed);
+            bool dropPressed = _down && !_wasDown;
+            _wasDown = _down;
+            return new InputState(_move, _jump, pressed, DownHeld: _down, DropPressed: dropPressed);
         }
     }
 
@@ -72,10 +77,15 @@ namespace CherryCollector.Tests
         }
 
         /// <summary>The factory of the game with null textures (objects are never drawn in tests).</summary>
-        public static LevelObjectFactory Factory() => DefaultObjects.CreateFactory(new LevelTextures(null, null, null, null, null, null));
+        public static LevelObjectFactory Factory(IEventBus events = null) =>
+            DefaultObjects.CreateFactory(new LevelTextures(null, null, null, null, null, null), events);
 
         /// <summary>A real LevelManager over the three small test maps (see TestLevels).</summary>
         public static LevelManager CreateLevelManager() => new LevelManager(Factory(), TestLevels.Repository());
+
+        /// <summary>A level manager on the given maps whose factory and manager share one event bus (checkpoints need it).</summary>
+        public static LevelManager CreateLevelManager(IEventBus events, params string[][] maps) =>
+            new LevelManager(Factory(events), new InMemoryLevelRepository(maps), events);
 
         /// <summary>A real LevelManager (null textures) whose level is replaced by the given objects.</summary>
         public static LevelManager EmptyLevel(params IGameObject[] objects)

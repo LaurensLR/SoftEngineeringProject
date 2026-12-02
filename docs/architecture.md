@@ -1,6 +1,6 @@
 # Architecture of Cherry dungeons
 
-This page shows the main classes and which design pattern each part uses. It matches the code after backlog items A1 to A6 and J1 to J7. For how to run and test the game, see the [README](../README.md).
+This page shows the main classes and which design pattern each part uses. It matches the code after backlog items A1 to A6, J1 to J7 and C1 to C5, C8, C10. For how to run and test the game, see the [README](../README.md).
 
 ## Patterns at a glance
 
@@ -17,6 +17,8 @@ This page shows the main classes and which design pattern each part uses. It mat
 | **Composite reader** | `CompositeInputReader` (and `PolledInput` as a wrapper) | Keyboard and gamepad work at the same time; one read per frame for everyone |
 | **Camera** | `Camera2D` | Follows the hero, clamped to the level size, with a decaying screen shake; the HUD is drawn without it |
 | **Mediator / Facade** | `IGameContext` (implemented by `Game1`), `LevelManager` | States see a narrow interface instead of `Game1`; one API over the level |
+| **Capability interfaces (ISP)** | `IStandable`, `ICarrier`, `ICollectable` | `Hero` tells whatever is under its feet that it is stood on (crumbling block), is carried by it (moving platform); `LevelManager` removes anything collected. None of them knows the concrete types |
+| **State (inside an object)** | `CrumblingBlock` with `CrumbleState` | Solid, Shaking, Gone driven by one timer; `CollisionType` follows the state, so physics needs no special case |
 | **Template Method** | `Enemy` with `Snail`, `Bat` | Shared drawing, animation and kill; each enemy adds its own behaviour |
 
 ## Class diagram
@@ -215,6 +217,42 @@ classDiagram
     Snail --> IWorldQuery
     Level --> IGameObject : creates
 
+    %% ===== Sprint 4 objects =====
+    class ICollectable {
+        <<interface>>
+    }
+    class IStandable {
+        <<interface>>
+        +OnStoodOn()
+    }
+    class ICarrier {
+        <<interface>>
+        +Delta
+    }
+    class OneWayPlatform
+    class MovingPlatform
+    class Checkpoint
+    class ExtraLife
+    class GoldenCherry
+    class CrumblingBlock
+    class Spring
+    IGameObject <|.. OneWayPlatform
+    IGameObject <|.. MovingPlatform
+    IGameObject <|.. Checkpoint
+    IGameObject <|.. ExtraLife
+    IGameObject <|.. GoldenCherry
+    IGameObject <|.. CrumblingBlock
+    IGameObject <|.. Spring
+    ICollectable <|.. Cherry
+    ICollectable <|.. ExtraLife
+    ICollectable <|.. GoldenCherry
+    IStandable <|.. CrumblingBlock
+    ICarrier <|.. MovingPlatform
+    Hero ..> IStandable : tells it is stood on
+    Hero ..> ICarrier : is carried
+    LevelManager ..> ICollectable : removes when taken
+    LevelManager ..> Checkpoint : RespawnPoint
+
     %% ===== Camera and HUD =====
     class Camera2D {
         +Follow(target, dt)
@@ -291,17 +329,31 @@ All events are small immutable records in `Project1/Project1/Systems/Events/Game
 | `CherryCollected` | `Cherry` |
 | `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroJumped`, `HeroLanded` | `Hero` |
 | `ButtonClicked` | `Button.IsClicked(matrix, events)`, used by every menu state |
+| `GoldenCherryCollected` | `GoldenCherry` |
+| `ExtraLifeCollected` | `ExtraLife` |
+| `CheckpointReached` | `Checkpoint` (`LevelManager` listens too: it remembers the respawn point and lowers the other flags) |
+| `SpringBounced`, `HeroRespawned` | `Hero` |
+| `BlockCrumbled` | `CrumblingBlock` |
 
 Subscribers:
 
 | Subscriber | Listens to | Does |
 |---|---|---|
-| `GameStats` | `GameStarted`, `LevelStarted`, `CherryCollected`, `HeroHurt`, `HeroDied` | Deaths, hits, cherries and time per level |
-| `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
-| `ParticleSystem` | `CherryCollected`, `EnemyStomped`, `HeroLanded`, `HeroHurt`, `LevelStarted` | Spawns sparkles, puffs, dust and sparks from a fixed pool; a new level clears them |
-| `Game1` (camera) | `HeroHurt`, `HeroDied`, `EnemyStomped` | `Camera2D.Shake`: big for a hit or death, small for a stomp |
+| `GameStats` | `GameStarted`, `LevelStarted`, `CherryCollected`, `GoldenCherryCollected`, `HeroHurt`, `HeroDied` | Deaths, hits, cherries, golden cherries (collected and available) and time per level |
+| `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu`, `GoldenCherryCollected`, `SpringBounced`, `CheckpointReached`, `ExtraLifeCollected`, `BlockCrumbled` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
+| `ParticleSystem` | `CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `EnemyStomped`, `HeroLanded`, `HeroHurt`, `LevelStarted` | Spawns sparkles, puffs, dust and sparks from a fixed pool; a new level clears them |
+| `Game1` (camera) | `HeroHurt`, `HeroDied`, `EnemyStomped`, `HeroRespawned` | `Camera2D.Shake`: big for a hit or death, small for a stomp; `Snap` to the hero after a respawn |
 
 The save file of a later sprint can subscribe the same way.
+
+## Platforms, blocks and pads
+
+- **Physics:** `PhysicsManager` treats `CollisionType.OneWay` (`OneWayPlatform`, `MovingPlatform`) as solid only for a body that is falling or standing with its feet at or above the top. A fresh `InputState.DropPressed` while grounded switches one-way platforms off for 0.2 s. `ApplySpringBounce` launches at -650 (about 140 px, a jump is 67 px).
+- **What is under the feet:** edge contact is no overlap, so `OnCollision` never fires for a floor. After its collision check `Hero.FeelTheGround` looks at a 2 px strip below the feet: `IStandable`s get `OnStoodOn()` (crumbling block), the first `ICarrier` becomes the carrier. Next frame `Hero.Update` moves by `carrier.Delta` (whole pixels the platform moved in `LevelManager.Update`, which runs before the hero) through `PhysicsManager.Carry` before its own physics, so a wall stops the hero and the platform slides away.
+- **Moving platform pieces:** every `=` / `|` is a 16 px `MovingPlatform` whose position is a ping-pong function of its own timer, so neighbours stay together without knowing each other.
+- **Spring:** `Spring` is non-solid (`CollisionType.Spring`); `Hero.OnCollision` bounces when the vertical speed is not upwards and publishes `SpringBounced`.
+- **Checkpoint and respawn:** `Checkpoint` publishes `CheckpointReached`; `LevelManager` keeps `RespawnPoint` (last flag, else spawn point; cleared when a level loads). Falling out of the level costs a life; with lives left `Hero` respawns at `RespawnPoint` (hurt cooldown, `HeroRespawned`, `HeroHurt`), on the last life it dies.
+- **Pickups:** `ExtraLife` calls `Hero.TryGainLife()` (capped by `GameSettings.MaxLives`, not taken at full lives). `GoldenCherry` is not a `Cherry`, so the door ignores it; `LevelStarted` carries the number of golden cherries so `GameStats` can show collected/total on the win screen.
 
 ## Sound
 

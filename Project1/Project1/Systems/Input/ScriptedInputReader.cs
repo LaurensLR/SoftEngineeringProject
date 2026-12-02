@@ -20,34 +20,36 @@ namespace CherryCollector.Systems.Input
     /// </summary>
     public class ScriptedInputReader : IInputReader
     {
-        private readonly List<(int Frame, float Move, bool Jump)> _timeline = new();
-        private PressDetector _jumpPress;
+        private readonly List<(int Frame, float Move, bool Jump, bool Down)> _timeline = new();
+        private PressDetector _jumpPress, _dropPress;
 
         /// <summary>The frame whose input ReadInput returns. Advanced by the script owner.</summary>
         public int Frame { get; set; }
 
         /// <summary>
         /// From <paramref name="frame"/> on the input is <paramref name="move"/> (-1/0/1) with
-        /// jump held or not. Add entries in ascending frame order.
+        /// jump and down held or not. Add entries in ascending frame order.
         /// </summary>
-        public ScriptedInputReader At(int frame, float move, bool jump = false)
+        public ScriptedInputReader At(int frame, float move, bool jump = false, bool down = false)
         {
-            _timeline.Add((frame, move, jump));
+            _timeline.Add((frame, move, jump, down));
             return this;
         }
 
-        /// <summary>The active entry as an InputState. Call once per frame (JumpPressed is an edge).</summary>
+        /// <summary>The active entry as an InputState. Call once per frame (JumpPressed and DropPressed are edges).</summary>
         public InputState ReadInput()
         {
             float move = 0;
             bool jump = false;
+            bool down = false;
             foreach (var entry in _timeline)
             {
                 if (entry.Frame > Frame) break;
                 move = entry.Move;
                 jump = entry.Jump;
+                down = entry.Down;
             }
-            return new InputState(move, jump, _jumpPress.Update(jump));
+            return new InputState(move, jump, _jumpPress.Update(jump), DownHeld: down, DropPressed: _dropPress.Update(down));
         }
     }
 }

@@ -22,7 +22,7 @@ namespace CherryCollector.Systems.Input
     public class KeyBoardReader : IInputReader
     {
         private readonly InputBindings _bindings;
-        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back, _mute;
+        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back, _mute, _drop;
 
         public KeyBoardReader() : this(InputBindings.Default)
         {
@@ -43,6 +43,7 @@ namespace CherryCollector.Systems.Input
             if (IsDown(keys, _bindings.Right)) x += 1; // both pressed: they cancel out
 
             bool jumpHeld = IsDown(keys, _bindings.Jump);
+            bool downHeld = IsDown(keys, _bindings.Down);
 
             return new InputState(
                 x,
@@ -53,7 +54,9 @@ namespace CherryCollector.Systems.Input
                 _menuDown.Update(IsDown(keys, _bindings.MenuDown)),
                 _confirm.Update(IsDown(keys, _bindings.Confirm)),
                 _back.Update(IsDown(keys, _bindings.Back)),
-                _mute.Update(IsDown(keys, _bindings.Mute)));
+                _mute.Update(IsDown(keys, _bindings.Mute)),
+                downHeld,
+                _drop.Update(downHeld));
         }
 
         private static bool IsDown(KeyboardState keys, Keys[] bound)

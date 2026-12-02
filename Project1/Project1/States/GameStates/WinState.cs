@@ -66,6 +66,15 @@ namespace CherryCollector.States.GameStates
             Vector2 summarySize = _font.MeasureString(summary);
             spriteBatch.DrawString(_font, summary, new Vector2(400 - summarySize.X / 2, 185), Color.White);
 
+            // Golden cherries are optional: only mention them when the game had some
+            int available = context.Stats.TotalGoldenCherriesAvailable;
+            if (available > 0)
+            {
+                string golden = $"GOLDEN CHERRIES {context.Stats.TotalGoldenCherries}/{available}";
+                Vector2 goldenSize = _font.MeasureString(golden);
+                spriteBatch.DrawString(_font, golden, new Vector2(400 - goldenSize.X / 2, 205), Color.Gold);
+            }
+
             _menuButton.Draw(spriteBatch);
             _quitButton.Draw(spriteBatch);
         }

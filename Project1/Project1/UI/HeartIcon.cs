@@ -34,7 +34,7 @@ namespace CherryCollector.UI
         private static readonly Color EmptyColor = new Color(70, 45, 60);
 
         /// <summary>Draws the heart with its top-left corner at <paramref name="topLeft"/>.</summary>
-        public static void Draw(SpriteBatch spriteBatch, Point topLeft, bool full)
+        public static void Draw(SpriteBatch spriteBatch, Point topLeft, bool full, int pixelSize = PixelSize)
         {
             for (int row = 0; row < Pattern.Length; row++)
             {
@@ -42,7 +42,7 @@ namespace CherryCollector.UI
                 {
                     if (Pattern[row][col] != '#') continue;
 
-                    var area = new Rectangle(topLeft.X + col * PixelSize, topLeft.Y + row * PixelSize, PixelSize, PixelSize);
+                    var area = new Rectangle(topLeft.X + col * pixelSize, topLeft.Y + row * pixelSize, pixelSize, pixelSize);
                     bool highlight = full && row == 1 && col == 1; // a shiny pixel on the left lobe
                     PixelTexture.Fill(spriteBatch, area, !full ? EmptyColor : highlight ? HighlightColor : FullColor);
                 }

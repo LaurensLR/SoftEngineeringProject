@@ -45,6 +45,8 @@ namespace CherryCollector.Systems
         private static readonly Color Red = new Color(230, 50, 70);
         private static readonly Color DustColor = new Color(190, 180, 170);
         private static readonly Color Puff = new Color(235, 235, 235);
+        private static readonly Color Green = new Color(110, 230, 120);
+        private static readonly Color Sand = new Color(205, 170, 110);
 
         private readonly Particle[] _pool;
         private readonly Random _random = new Random(11);
@@ -59,6 +61,11 @@ namespace CherryCollector.Systems
             events.Subscribe<EnemyStomped>(e => Burst(e.Position + new Vector2(12, 14), 8, Puff, 80f, -20f, 0.4f, 60f));
             events.Subscribe<HeroLanded>(e => LandingDust(e.Position));
             events.Subscribe<HeroHurt>(e => Burst(e.Position, 10, Red, 120f, -60f, 0.45f, 200f));
+            events.Subscribe<GoldenCherryCollected>(e => Burst(e.Position + new Vector2(8, 8), 16, Gold, 90f, -50f, 0.7f, 100f));
+            events.Subscribe<ExtraLifeCollected>(e => Burst(e.Position + new Vector2(8, 8), 12, Red, 80f, -70f, 0.6f, 60f));
+            events.Subscribe<CheckpointReached>(e => Burst(e.Position + new Vector2(13, 6), 10, Green, 70f, -50f, 0.5f, 80f));
+            events.Subscribe<SpringBounced>(e => Burst(e.Position, 6, Puff, 60f, 10f, 0.3f, 0f));
+            events.Subscribe<BlockCrumbled>(e => Burst(e.Position + new Vector2(8, 8), 8, Sand, 50f, -10f, 0.45f, 200f));
             events.Subscribe<LevelStarted>(_ => Clear()); // a restart must not resume old particles
         }
 

@@ -13,6 +13,10 @@ namespace CherryCollector.Systems.Audio
         Death,
         ButtonClick,
         LevelComplete,
+        Spring,
+        Checkpoint,
+        ExtraLife,
+        Crumble,
     }
 
     /// <summary>The wave shapes of the synthesizer.</summary>
@@ -145,6 +149,10 @@ namespace CherryCollector.Systems.Audio
                 case Sfx.Death: return Death();
                 case Sfx.ButtonClick: return ButtonClick();
                 case Sfx.LevelComplete: return LevelComplete();
+                case Sfx.Spring: return Spring();
+                case Sfx.Checkpoint: return Checkpoint();
+                case Sfx.ExtraLife: return ExtraLife();
+                case Sfx.Crumble: return Crumble();
                 default: throw new ArgumentOutOfRangeException(nameof(sfx), sfx, "No recipe for this sound.");
             }
         }
@@ -209,6 +217,47 @@ namespace CherryCollector.Systems.Audio
             var b = CreateBuffer(0.07f);
             AddTone(b, 0f, Wave.Square, 1100f, 1100f, 0.03f, 0.22f);
             AddTone(b, 0.03f, Wave.Square, 1650f, 1650f, 0.04f, 0.22f);
+            return ToPcm(b);
+        }
+
+        // A rubbery "boing": a fast rising sweep with a lower wobble underneath
+        private static short[] Spring()
+        {
+            var b = CreateBuffer(0.3f);
+            AddTone(b, 0f, Wave.Triangle, 180f, 900f, 0.3f, 0.45f, 1.5f);
+            AddTone(b, 0f, Wave.Square, 360f, 1300f, 0.2f, 0.15f);
+            return ToPcm(b);
+        }
+
+        // Two short notes up and a held third: a flag going up
+        private static short[] Checkpoint()
+        {
+            var b = CreateBuffer(0.45f);
+            AddTone(b, 0f, Wave.Pulse, 659f, 659f, 0.08f, 0.25f);
+            AddTone(b, 0.08f, Wave.Pulse, 880f, 880f, 0.08f, 0.25f);
+            AddTone(b, 0.16f, Wave.Pulse, 1175f, 1175f, 0.29f, 0.25f, 1.5f);
+            return ToPcm(b);
+        }
+
+        // A warm, quick arpeggio that ends high: a heart pickup
+        private static short[] ExtraLife()
+        {
+            var b = CreateBuffer(0.5f);
+            float[] notes = { 523f, 659f, 784f, 1047f, 1319f };
+            for (int i = 0; i < notes.Length; i++)
+            {
+                float length = i == notes.Length - 1 ? 0.2f : 0.07f;
+                AddTone(b, i * 0.07f, Wave.Triangle, notes[i], notes[i], length, 0.4f, 0.8f);
+            }
+            return ToPcm(b);
+        }
+
+        // Dry noise crackle with a low rumble falling away
+        private static short[] Crumble()
+        {
+            var b = CreateBuffer(0.35f);
+            AddTone(b, 0f, Wave.Noise, 900f, 400f, 0.3f, 0.3f, 1.2f);
+            AddTone(b, 0f, Wave.Square, 120f, 60f, 0.3f, 0.2f);
             return ToPcm(b);
         }
 

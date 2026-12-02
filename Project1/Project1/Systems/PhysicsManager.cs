@@ -18,6 +18,12 @@ namespace CherryCollector.Systems
     ///     • Variable height: releasing the key early cuts the rise
     ///     • Knockback: a short horizontal push that ignores input (walls still stop it)
     ///     • Bodies land flush on the tile top, so IsGrounded stays true while standing
+    ///   ONE-WAY PLATFORMS (CollisionType.OneWay):
+    ///     • Only solid for a body that is falling or standing with its feet at or above the top
+    ///     • A body rising (jumping up through it) or beside it is not stopped
+    ///     • A fresh Down press (InputState.DropPressed) while standing switches every one-way
+    ///       platform off for DropTime seconds, so the body falls through
+    ///   SPRING: ApplySpringBounce() launches higher than a jump (Hero calls it when it touches a pad)
     ///   DESIGN PATTERNS APPLIED:    
     ///   [COMPONENT PATTERN / MANAGER PATTERN]       
     ///   PhysicsManager encapsulates all physics logic in one place.     
@@ -46,6 +52,7 @@ namespace CherryCollector.Systems
     ///     • JumpStrength: -450 pixels/sec (initial upward velocity)    
     ///     • BounceStrength: -350 pixels/sec (damage bounce)     
     ///     • StompBounceStrength: -300 pixels/sec (bounce after stomping an enemy)
+    ///     • SpringStrength: -650 pixels/sec (spring pad); DropTime 0.2 s (one-way platforms off after Down)
     ///     • MaxFallSpeed: 600 pixels/sec (prevents tunnelling through tiles)
     ///     • JumpCutFactor 0.45, CoyoteTime 0.1 s, JumpBufferTime 0.12 s
     ///     • Knockback: 200 pixels/sec for 0.15 s
@@ -63,6 +70,7 @@ namespace CherryCollector.Systems
         private float _jumpStrength = -450f;
         private float _bounceStrength = -350f;
         private float _stompBounceStrength = -300f;
+        private float _springStrength = -650f;   // about 140 px high: more than 2x a normal jump (67 px)
 
         // Jump feel constants
         private const float MaxFallSpeed = 600f;     // Cap to avoid tunnelling through blocks
@@ -71,6 +79,7 @@ namespace CherryCollector.Systems
         private const float JumpBufferTime = 0.12f;  // Grace period for a jump pressed before landing
         private const float KnockbackTime = 0.15f;   // Input is ignored while knocked back
         private const float KnockbackSpeed = 200f;
+        private const float DropTime = 0.2f;         // One-way platforms are ignored this long after a drop
 
         // Jump feel state
         private bool _jumpRising;   // True only for a real jump, so bounces are never cut short
@@ -78,6 +87,7 @@ namespace CherryCollector.Systems
         private float _jumpBufferTimer;
         private float _knockbackTimer;
         private float _knockbackVx;
+        private float _dropTimer;
 
         /// <summary>Right edge of the level in pixels; the left edge is x = 0. Defaults to one 800 px screen.</summary>
         public int WorldWidth { get; set; } = 800;
@@ -105,13 +115,42 @@ namespace CherryCollector.Systems
             _coyoteTimer = 0; // a bounce can't be turned into a full jump
         }
 
-        /// <summary>Smaller upward bounce used after stomping an enemy.</summary>
+        /// <summary>Smaller upward bounce used after stomping an enemy. Never weakens a spring launch of the same frame.</summary>
         public void ApplyStompBounce()
         {
-            Velocity = new Vector2(Velocity.X, _stompBounceStrength);
+            Velocity = new Vector2(Velocity.X, Math.Min(Velocity.Y, _stompBounceStrength));
             IsGrounded = false;
             _jumpRising = false;
             _coyoteTimer = 0;
+        }
+
+        /// <summary>A spring pad launches the body upwards, higher than a jump. It cannot be cut short.</summary>
+        public void ApplySpringBounce()
+        {
+            Velocity = new Vector2(Velocity.X, _springStrength);
+            IsGrounded = false;
+            _jumpRising = false;
+            _coyoteTimer = 0;
+            _jumpBufferTimer = 0;
+        }
+
+        /// <summary>
+        /// Moves the body with the platform it stands on (ICarrier.Delta), before its own Update.
+        /// Sideways a wall or the level edge stops the body like a walk does (the platform slides on
+        /// without it). Up or down the body only moves when that does not put it inside a block.
+        /// </summary>
+        public void Carry(IMovable entity, Vector2 delta, List<IGameObject> worldObjects)
+        {
+            float moveX = CalculateHorizontalAllowance(entity, delta.X, worldObjects);
+            entity.Position = new Vector2(entity.Position.X + moveX, entity.Position.Y);
+
+            if (delta.Y == 0) return;
+            var moved = new Rectangle((int)entity.Position.X, (int)(entity.Position.Y + delta.Y), entity.Width, entity.Height);
+            foreach (var obj in worldObjects)
+            {
+                if (obj.CollisionType == CollisionType.Block && obj.Bounds.Intersects(moved)) return;
+            }
+            entity.Position = new Vector2(entity.Position.X, entity.Position.Y + delta.Y);
         }
 
         /// <summary>
@@ -133,6 +172,7 @@ namespace CherryCollector.Systems
             _coyoteTimer = 0;
             _jumpBufferTimer = 0;
             _knockbackTimer = 0;
+            _dropTimer = 0;
         }
 
 
@@ -149,6 +189,8 @@ namespace CherryCollector.Systems
             _coyoteTimer = IsGrounded ? CoyoteTime : Math.Max(0, _coyoteTimer - dt);
             _jumpBufferTimer = jumpPressed ? JumpBufferTime : Math.Max(0, _jumpBufferTimer - dt);
             _knockbackTimer = Math.Max(0, _knockbackTimer - dt);
+            _dropTimer = Math.Max(0, _dropTimer - dt);
+            if (input.DropPressed && IsGrounded) _dropTimer = DropTime;
 
             float newVy = Velocity.Y;
 
@@ -231,6 +273,12 @@ namespace CherryCollector.Systems
             return moveX;
         }
 
+        private bool CanLandOn(IMovable movable, Rectangle top, float desiredMoveY)
+        {
+            if (_dropTimer > 0 || desiredMoveY <= 0) return false;
+            return movable.Position.Y + movable.Height <= top.Top + SkinWidth;
+        }
+
         private float ResolveVerticalCollision(IMovable movable, float desiredMoveY, List<IGameObject> worldObjects)
         {
             float moveY = desiredMoveY;
@@ -249,9 +297,13 @@ namespace CherryCollector.Systems
 
             foreach (var obj in worldObjects)
             {
-                if (obj.CollisionType != CollisionType.Block) continue;
+                bool oneWay = obj.CollisionType == CollisionType.OneWay;
+                if (obj.CollisionType != CollisionType.Block && !oneWay) continue;
                 if (Vector2.Distance(movable.Position, new Vector2(obj.Bounds.X, obj.Bounds.Y)) > 100) continue;
                 if (!futureRect.Intersects(obj.Bounds)) continue;
+
+                // A one-way platform only catches a body coming down from above (feet at or above its top)
+                if (oneWay && !CanLandOn(movable, obj.Bounds, desiredMoveY)) continue;
 
                 if (desiredMoveY > 0) // Falling
                 {

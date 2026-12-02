@@ -154,6 +154,9 @@ namespace CherryCollector
             Events.Subscribe<HeroDied>(_ => Camera.Shake(Camera2D.BigShake));
             Events.Subscribe<EnemyStomped>(_ => Camera.Shake(Camera2D.SmallShake));
 
+            // After a fall the hero is far away: the camera jumps to the checkpoint instead of flying there
+            Events.Subscribe<HeroRespawned>(_ => Camera.Snap(Hero.Bounds.Center.ToVector2()));
+
             _graphics = new GraphicsDeviceManager(this);
             Content.RootDirectory = "Content";
             Window.Title = "Cherry dungeons";

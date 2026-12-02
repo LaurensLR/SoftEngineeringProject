@@ -10,8 +10,12 @@ namespace CherryCollector.Core
     ///     - Hero + Spike/Enemy = Take damage          
     /// - Hero + Block = Stop movement               
     ///     - Hero + Door = Check for level completion
+    ///   - Hero + OneWay = Stand on it from above, pass through from below and the sides
+    ///   - Hero + Spring = Big bounce
+    ///   - Hero + Item = The item reacts itself (flag, heart, golden cherry)
+    ///   None is an object that is switched off for now (a crumbled block).
     /// </summary>
-    public enum CollisionType { Hero, Block, Spike, Cherry, Door, Enemy }
+    public enum CollisionType { Hero, Block, Spike, Cherry, Door, Enemy, OneWay, Spring, Item, None }
 
     /// <summary>
     ///      ICollidable INTERFACE          

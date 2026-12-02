@@ -1,5 +1,4 @@
-﻿using System;
-using CherryCollector.Core;
+﻿using CherryCollector.Core;
 using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -35,7 +34,7 @@ namespace CherryCollector.Entities.World
     /// </summary>
 
 
-    public class Cherry : IGameObject
+    public class Cherry : IGameObject, ICollectable
     {
         private readonly Texture2D _texture;
         public Vector2 Position { get; private set; }
@@ -44,13 +43,11 @@ namespace CherryCollector.Entities.World
 
         public bool IsCollected { get; private set; }
 
-        private const float BobAmplitude = 2f;   // pixels up and down
-        private const float BobSpeed = 4f;       // radians per second
         private readonly IEventBus _events;
         private float _time;
 
         /// <summary>Vertical shift of the picture in pixels (up is negative). Never applied to Bounds.</summary>
-        public float BobOffset => (float)Math.Round(Math.Sin(_time * BobSpeed + Position.X * 0.05f) * BobAmplitude);
+        public float BobOffset => Bobbing.Offset(_time, Position.X);
 
         /// <param name="events">Where CherryCollected is published; null = nobody listens.</param>
         public Cherry(Texture2D texture, Vector2 position, IEventBus events = null)

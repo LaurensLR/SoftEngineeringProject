@@ -27,13 +27,22 @@ namespace CherryCollector.Entities.World
     ///       keeps the lives (next level)
     ///     • Landing on two overlapping enemies in the same frame stomps both
     ///       and never hurts the hero
+    ///     • Falling out of the level costs a life; with lives left the hero is put back at
+    ///       LevelManager.RespawnPoint (the last checkpoint, else the level start), with
+    ///       the hurt cooldown running. Without lives left it dies (game over)
+    ///     • A spring pad (CollisionType.Spring) launches the hero when it is not rising
+    ///     • TryGainLife() adds one life up to GameSettings.MaxLives (extra-life heart)
+    ///     • A platform that moves (ICarrier) under the hero's feet carries the hero
+    ///       (PhysicsManager.Carry, so a wall stops the hero and the platform slides away); a
+    ///       crumbling block (IStandable) is told that the hero stands on it
     ///   COMPONENT DEPENDENCIES:    
     ///     • PhysicsManager: Handles gravity, velocity, collision resolution (private;
     ///       states use ApplyPhysics()/StopJump())
     ///     • AnimationManager: Manages sprite animations (idle, walk, hurt, death)  
     ///     • IInputReader: Abstracts player input (keyboard, gamepad, etc.); read once per
     ///       Update into an InputState that NormalState and PhysicsManager use
-    ///     • IEventBus: Hero publishes EnemyStomped, HeroHurt, HeroDied, HeroJumped, HeroLanded
+    ///     • IEventBus: Hero publishes EnemyStomped, HeroHurt, HeroDied, HeroJumped, HeroLanded,
+    ///       SpringBounced, HeroRespawned
     ///     • SquashStretch: Draw scale at jump and landing (the hitbox never changes)
     ///     • CollisionManager: Detects collisions with world objects
     ///     • LevelManager: Provides access to current level objects (private)
@@ -136,6 +145,7 @@ namespace CherryCollector.Entities.World
         }
         private float _hurtTimer;
         private float _previousBottom;
+        private ICarrier _carrier; // the moving platform the hero stood on at the end of the last frame
         private bool _wasFalling; // falling when this frame's collisions started (see IsStomping)
         private const float StompTolerance = 6f;
         private const float HurtCooldown = 1.0f;
@@ -206,6 +216,8 @@ namespace CherryCollector.Entities.World
         public void Update(GameTime gameTime)
         {
             Input = _inputReader.ReadInput(); // once per frame: the pressed fields are edges
+            // The platform moved before us this frame; walls still stop the hero
+            if (_carrier != null) _physicsManager.Carry(this, _carrier.Delta.ToVector2(), _levelManager.CurrentLevelObjects);
             _squash.Update((float)gameTime.ElapsedGameTime.TotalSeconds);
             _previousBottom = Position.Y + Height;
             _currentState.Update(this, gameTime);
@@ -215,17 +227,60 @@ namespace CherryCollector.Entities.World
             _wasFalling = _physicsManager.Velocity.Y > 0;
 
             _collisionManager.CheckCollisions(this, _levelManager.CurrentLevelObjects);
+            FeelTheGround();
 
             if (_hurtTimer > 0)
                 _hurtTimer -= (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-            // Falling out of the world is fatal: lives go to 0 so PlayingState shows game over.
+            // Falling out of the world costs a life (on the last life: game over, see FallOutOfLevel).
             // Measured from the level's bottom, so a level of any height works.
             if (Position.Y > _levelManager.LevelHeight + FallOutDepth && !(_currentState is DeadState))
             {
+                FallOutOfLevel();
+            }
+        }
+
+        // With lives left the fall costs one and the hero starts again at the last checkpoint
+        private void FallOutOfLevel()
+        {
+            if (Lives <= 1)
+            {
                 Lives = 0;
                 SetState(new DeadState());
+                return;
             }
+
+            Lives--;
+            Respawn(_levelManager.RespawnPoint);
+            _hurtTimer = HurtCooldown; // a moment of safety, shown by the blinking
+            _events.Publish(new HeroRespawned(Position)); // first: the camera jumps, then the hit shakes it
+            _events.Publish(new HeroHurt(Lives, Bounds.Center.ToVector2()));
+        }
+
+        // Tells the objects under the feet that the hero stands on them (see IStandable, ICarrier)
+        private void FeelTheGround()
+        {
+            _carrier = null;
+            if (!_physicsManager.IsGrounded) return;
+
+            // A strip just below the feet: the body stands flush, so Bounds alone would only touch the top edge
+            var feet = new Rectangle(Bounds.X, (int)Math.Round(Position.Y + Height), Width, 2);
+            foreach (var obj in _levelManager.CurrentLevelObjects)
+            {
+                if (!feet.Intersects(obj.Bounds)) continue;
+
+                if (obj is IStandable standable) standable.OnStoodOn();
+                if (_carrier == null && obj is ICarrier carrier) _carrier = carrier;
+            }
+        }
+
+        /// <summary>Adds one life when below the maximum. False (nothing changes) when the hero has full lives.</summary>
+        public bool TryGainLife()
+        {
+            if (_currentState is DeadState || Lives >= _settings.MaxLives) return false;
+
+            Lives++;
+            return true;
         }
 
         public void OnCollision(IGameObject other)
@@ -243,6 +298,13 @@ namespace CherryCollector.Entities.World
                     _physicsManager.ApplyStompBounce();
                     return;
                 }
+            }
+
+            if (other.CollisionType == CollisionType.Spring && _physicsManager.Velocity.Y >= 0)
+            {
+                _physicsManager.ApplySpringBounce();
+                _events.Publish(new SpringBounced(Feet));
+                return;
             }
 
             if (_hurtTimer > 0) return;
@@ -269,6 +331,7 @@ namespace CherryCollector.Entities.World
         public void Respawn(Vector2 spawnPosition)
         {
             Position = spawnPosition;
+            _carrier = null;
             _hurtTimer = 0;
             Speed = new Vector2(150f, 0);
 

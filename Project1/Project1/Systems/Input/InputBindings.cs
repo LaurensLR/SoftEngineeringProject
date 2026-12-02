@@ -20,6 +20,7 @@ namespace CherryCollector.Systems.Input
         public Keys[] Confirm { get; set; } = { Keys.Enter };
         public Keys[] Back { get; set; } = { Keys.Escape };
         public Keys[] Mute { get; set; } = { Keys.M };
+        public Keys[] Down { get; set; } = { Keys.Down, Keys.S };
 
         /// <summary>The standard controls from the README.</summary>
         public static InputBindings Default => new InputBindings();

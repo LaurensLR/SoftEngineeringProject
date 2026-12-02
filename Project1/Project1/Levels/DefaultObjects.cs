@@ -9,7 +9,9 @@ namespace CherryCollector.Levels
     ///   DefaultObjects CLASS - THE MAP CHARACTERS OF THE GAME
     ///   PURPOSE:
     ///   The one place where map characters are linked to game objects:
-    ///   # tile, ^ spike, C cherry, D door, S snail, B bat.
+    ///   # tile, ^ spike, C cherry, D door, S snail, B bat, - one-way platform,
+    ///   = and | moving platforms (horizontal, vertical), F checkpoint flag, H extra life,
+    ///   % crumbling block, J spring pad, * golden cherry.
     ///   P (hero spawn) creates no object and is handled by Level.
     ///   Adding an object type means adding one Register line here (plus its texture);
     ///   LevelObjectFactory itself does not change.
@@ -20,7 +22,7 @@ namespace CherryCollector.Levels
     /// </summary>
     public static class DefaultObjects
     {
-        /// <param name="events">Given to the objects that publish events (cherries); null = nobody listens.</param>
+        /// <param name="events">Given to the objects that publish events (cherries, golden cherries, flags, hearts, crumbling blocks); null = nobody listens.</param>
         public static LevelObjectFactory CreateFactory(LevelTextures textures, IEventBus events = null)
         {
             var factory = new LevelObjectFactory();
@@ -37,6 +39,16 @@ namespace CherryCollector.Levels
             factory.Register('D', (position, world) => new Door(textures.Door, position));
             factory.Register('S', (position, world) => new Snail(textures.Snail, position, world));
             factory.Register('B', (position, world) => new Bat(textures.Bat, position));
+
+            // Sprint 4: new mechanics, drawn with PixelTexture, so they need no texture
+            factory.Register('-', (position, world) => new OneWayPlatform(position));
+            factory.Register('=', (position, world) => new MovingPlatform(position, vertical: false));
+            factory.Register('|', (position, world) => new MovingPlatform(position, vertical: true));
+            factory.Register('F', (position, world) => new Checkpoint(position, events));
+            factory.Register('H', (position, world) => new ExtraLife(position, events));
+            factory.Register('%', (position, world) => new CrumblingBlock(position, events));
+            factory.Register('J', (position, world) => new Spring(position));
+            factory.Register('*', (position, world) => new GoldenCherry(position, events));
         }
     }
 }

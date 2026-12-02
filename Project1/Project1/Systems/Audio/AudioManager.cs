@@ -71,6 +71,11 @@ namespace CherryCollector.Systems.Audio
             events.Subscribe<HeroHurt>(_ => Play(Sfx.Hurt));
             events.Subscribe<DoorOpened>(_ => Play(Sfx.DoorOpen));
             events.Subscribe<ButtonClicked>(_ => Play(Sfx.ButtonClick));
+            events.Subscribe<GoldenCherryCollected>(_ => Play(Sfx.Cherry));
+            events.Subscribe<SpringBounced>(_ => Play(Sfx.Spring));
+            events.Subscribe<CheckpointReached>(_ => Play(Sfx.Checkpoint));
+            events.Subscribe<ExtraLifeCollected>(_ => Play(Sfx.ExtraLife));
+            events.Subscribe<BlockCrumbled>(_ => Play(Sfx.Crumble));
             events.Subscribe<HeroDied>(_ =>
             {
                 StopMusic();

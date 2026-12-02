@@ -14,7 +14,7 @@ namespace CherryCollector.States.HeroStates
     ///   at runtime. When damaged, the Hero transitions to DeadState. When alive,   
     ///   it stays in NormalState with full control.     
     ///   HERO STATE TRANSITIONS:  
-    ///     NormalState ──► DeadState (when Lives <= 0 or falls off map)              
+    ///     NormalState ──► DeadState (when Lives <= 0, also a fall off the map on the last life)              
     ///     DeadState ──► NormalState (on level reset)
     ///   [DELEGATION PATTERN] 
     ///   NormalState doesn't calculate physics itself - it delegates to:             

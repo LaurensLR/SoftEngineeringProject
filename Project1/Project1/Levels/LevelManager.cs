@@ -23,6 +23,10 @@ namespace CherryCollector.Levels
     ///   [OBSERVER PATTERN]
     ///   Publishes LevelStarted and DoorOpened (last cherry taken) on the event bus.
     ///   It also tells the doors whether they are open, so they can draw locked or open.
+    ///   It listens to CheckpointReached: the last flag touched is the RespawnPoint and the other
+    ///   flags are lowered. Loading a level clears the checkpoint.
+    ///   Collected items (ICollectable: cherries, golden cherries, hearts) and dead enemies are
+    ///   removed after each update.
     ///   [FACADE PATTERN]   
     ///   LevelManager provides a simplified interface to the level subsystem
     ///   [MEDIATOR PATTERN]   
@@ -62,6 +66,8 @@ namespace CherryCollector.Levels
         private int _cherriesTotal; // cherries are removed once collected, so remember the starting count
         private readonly IEventBus _events;
         private bool _doorOpenedPublished;
+        private int _goldenCherriesTotal;
+        private Vector2? _checkpoint; // where the hero respawns after a fall; null = the level's spawn point
 
         // The list of all active objects in the current level
         public List<IGameObject> CurrentLevelObjects => _levelData.LevelObjects;
@@ -71,6 +77,7 @@ namespace CherryCollector.Levels
         {
             _factory = factory;
             _events = events;
+            _events?.Subscribe<CheckpointReached>(OnCheckpointReached);
             _levelData = new Level(_factory, this, repository);
             CountCherries();
             RefreshDoors();
@@ -86,6 +93,9 @@ namespace CherryCollector.Levels
         public int LevelCount => _levelData.LevelCount;
         public int CherriesTotal => _cherriesTotal;
 
+        /// <summary>Golden cherries the level held when it loaded (optional, not needed for the door).</summary>
+        public int GoldenCherriesTotal => _goldenCherriesTotal;
+
         /// <summary>Size of the current level in pixels, taken from its map (camera and physics bounds).</summary>
         public int LevelWidth => _levelData.Width;
         public int LevelHeight => _levelData.Height;
@@ -94,6 +104,7 @@ namespace CherryCollector.Levels
         private void CountCherries()
         {
             _cherriesTotal = CurrentLevelObjects.OfType<Cherry>().Count();
+            _goldenCherriesTotal = CurrentLevelObjects.OfType<GoldenCherry>().Count();
         }
 
         // Doors are open when no cherry is left (also true for a level without cherries)
@@ -109,6 +120,18 @@ namespace CherryCollector.Levels
 
         /// <summary>Where the hero starts this level (the `P` tile in the map).</summary>
         public Vector2 SpawnPoint => _levelData.SpawnPoint;
+
+        /// <summary>Where the hero starts again after a fall: the last checkpoint, else the spawn point.</summary>
+        public Vector2 RespawnPoint => _checkpoint ?? SpawnPoint;
+
+        private void OnCheckpointReached(CheckpointReached reached)
+        {
+            _checkpoint = reached.Position;
+            foreach (var flag in CurrentLevelObjects.OfType<Checkpoint>())
+            {
+                flag.IsRaised = flag.RespawnPoint == reached.Position; // only the last flag stays up
+            }
+        }
 
         /// <summary>True when the hero stands in any door and every cherry is collected.</summary>
         public bool CheckLevelCompletion(Rectangle heroBounds)
@@ -169,7 +192,8 @@ namespace CherryCollector.Levels
             CountCherries();
             RefreshDoors();
             _doorOpenedPublished = false;
-            _events?.Publish(new LevelStarted(CurrentLevelNumber));
+            _checkpoint = null;
+            _events?.Publish(new LevelStarted(CurrentLevelNumber, _goldenCherriesTotal));
         }
 
         public void Update(GameTime gameTime)
@@ -182,7 +206,7 @@ namespace CherryCollector.Levels
                 obj.Update(gameTime);
             }
 
-            _levelData.LevelObjects.RemoveAll(o => (o is Cherry c && c.IsCollected) || (o is Enemy e && e.IsDead));
+            _levelData.LevelObjects.RemoveAll(o => (o is ICollectable c && c.IsCollected) || (o is Enemy e && e.IsDead));
 
             // The door opens when the last cherry is gone (announced once per level)
             if (!_doorOpenedPublished && _cherriesTotal > 0 && AllCherriesCollected())

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using System;
 
 namespace CherryCollector.Systems.Input
 {
@@ -8,6 +9,7 @@ namespace CherryCollector.Systems.Input
     ///   PURPOSE:
     ///   Reads one gamepad (the first by default): left stick or d-pad moves, A jumps (and
     ///   confirms), Start pauses, B goes back, Back (Select) mutes, stick or d-pad up/down move through menus.
+    ///   D-pad down, or the stick pointing more down than sideways, drops through a one-way platform.
     ///   With no pad connected every button reads as released, so it is safe to keep it
     ///   in a CompositeInputReader next to the keyboard.
     ///   DESIGN PATTERNS APPLIED:
@@ -19,7 +21,7 @@ namespace CherryCollector.Systems.Input
         private const float Deadzone = 0.3f;
 
         private readonly PlayerIndex _player;
-        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back, _mute;
+        private PressDetector _jump, _pause, _menuUp, _menuDown, _confirm, _back, _mute, _drop;
 
         public GamePadReader(PlayerIndex player = PlayerIndex.One)
         {
@@ -43,6 +45,10 @@ namespace CherryCollector.Systems.Input
             bool up = connected && (stickY > Deadzone || pad.DPad.Up == ButtonState.Pressed);
             bool down = connected && (stickY < -Deadzone || pad.DPad.Down == ButtonState.Pressed);
 
+            // Dropping through a platform needs the stick pointing more down than sideways, so running
+            // with the stick a little low does not drop the hero by accident
+            bool drop = connected && (pad.DPad.Down == ButtonState.Pressed || (stickY < -Deadzone && -stickY > Math.Abs(stickX)));
+
             return new InputState(
                 x,
                 a,
@@ -52,7 +58,9 @@ namespace CherryCollector.Systems.Input
                 _menuDown.Update(down),
                 _confirm.Update(a),
                 _back.Update(connected && pad.Buttons.B == ButtonState.Pressed),
-                _mute.Update(connected && pad.Buttons.Back == ButtonState.Pressed));
+                _mute.Update(connected && pad.Buttons.Back == ButtonState.Pressed),
+                drop,
+                _drop.Update(drop));
         }
     }
 }
