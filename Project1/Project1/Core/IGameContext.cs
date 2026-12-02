@@ -4,6 +4,7 @@ using CherryCollector.States.GameStates;
 using CherryCollector.Systems;
 using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
+using CherryCollector.Systems.Save;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -13,7 +14,7 @@ namespace CherryCollector.Core
     ///   IGameContext INTERFACE - WHAT A GAME STATE MAY USE OF THE GAME
     ///   PURPOSE:
     ///   The narrow view of the game that IGameState implementations receive: the hero, the
-    ///   levels, the HUD, the font, screen transform, camera, particles, settings, event bus, stats, the
+    ///   levels, the HUD, the font, screen transform, camera, particles, settings, event bus, stats, saved progress, the
     ///   input of this frame, the length of a fade, and a few actions (change state, restart, exit).
     ///   DESIGN PATTERNS APPLIED:
     ///   [MEDIATOR] States talk to the game through this one interface.
@@ -60,6 +61,9 @@ namespace CherryCollector.Core
         /// <summary>Deaths, hits, cherries and time per level of the current game.</summary>
         GameStats Stats { get; }
 
+        /// <summary>The saved progress (unlocked levels, best times, settings) and the new-best tags of this game.</summary>
+        ProgressTracker Progress { get; }
+
         /// <summary>The player input of this frame (one read per frame, shared by everyone).</summary>
         InputState Input { get; }
 
@@ -71,6 +75,9 @@ namespace CherryCollector.Core
 
         /// <summary>Starts a new game: level 1, lives refilled, then PlayingState.</summary>
         void ResetGame();
+
+        /// <summary>Starts a new game at the given level (1 = first), lives refilled, then PlayingState (level select).</summary>
+        void StartGameAt(int levelNumber);
 
         /// <summary>Restarts the current level (retry after game over), lives refilled, then PlayingState.</summary>
         void RestartLevel();

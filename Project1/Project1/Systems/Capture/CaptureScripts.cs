@@ -1,4 +1,5 @@
 ﻿using CherryCollector.States.GameStates;
+using CherryCollector.Systems.Save;
 using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using System;
@@ -9,8 +10,10 @@ namespace CherryCollector.Systems.Capture
     ///   CaptureScripts CLASS - THE AVAILABLE DEMOS
     ///   PURPOSE:
     ///   Creates a CaptureScript by name. "tour" visits every screen of the game:
-    ///   menu, level 1 (intro + run), pause, levels 2 and 3, one picture of each new
-    ///   level 4 to 8 (the hero is placed at a spot that shows its mechanic), game over and win.
+    ///   menu, level select (with fake saved best times), level 1 (intro + run), pause, levels 2 and 3, one picture of each new
+    ///   level 4 to 8 (the hero is placed at a spot that shows its mechanic), game over and the
+    ///   win screen with its table (the script completes every level, so the fake bests give NEW BEST tags).
+    ///   The tour runs on an in-memory save, never the real save file.
     ///   DESIGN PATTERNS APPLIED:
     ///   [FACTORY METHOD] Create(name) hides how a script is built.
     ///   SOLID PRINCIPLES APPLIED:
@@ -32,7 +35,7 @@ namespace CherryCollector.Systems.Capture
 
         private static CaptureScript Tour()
         {
-            var script = new CaptureScript("tour") { EndFrame = 766 };
+            var script = new CaptureScript("tour") { EndFrame = 766, SaveStore = new InMemorySaveStore(FakeProgress()) };
 
             // Hero runs right all the time and jumps in bursts (jump held = higher jump)
             script.Input
@@ -44,6 +47,8 @@ namespace CherryCollector.Systems.Capture
 
             return script
                 .Shot(3, "menu")
+                .Do(5, game => game.ChangeState(new LevelSelectState(game.Font, game.Levels.LevelCount)))
+                .Shot(8, "level_select")
                 .Do(10, game => game.ResetGame())
                 .Shot(16, "level1_start")
                 .Shot(68, "level1_landing")
@@ -76,8 +81,29 @@ namespace CherryCollector.Systems.Capture
                 .Shot(746, "level8_mixed")
                 .Do(750, game => game.ChangeState(new GameOverState(game.Font)))
                 .Shot(754, "gameover")
+                .Do(757, CompleteAllLevels)
                 .Do(758, game => game.ChangeState(new WinState(game.Font)))
                 .Shot(762, "win");
+        }
+
+        // A save with five levels unlocked and some bests: level 1 and 4 will be beaten by the tour, level 2 not
+        private static SaveData FakeProgress()
+        {
+            var save = new SaveData { UnlockedLevels = 5 };
+            save.BestTimes[1] = 60f;
+            save.BestTimes[2] = 0.4f;
+            save.BestTimes[4] = 9.5f;
+            save.HardcoreBestTimes[1] = 83.4f;
+            save.HardcoreBestTimes[2] = 45.2f;
+            save.GoldenCherries[4] = 1;
+            return save;
+        }
+
+        // What PlayingState publishes at every door, so the progress tracker records the tour's times
+        private static void CompleteAllLevels(Game1 game)
+        {
+            for (int level = 1; level <= game.Levels.LevelCount; level++)
+                game.Events.Publish(new LevelCompleted(level));
         }
 
         // Same steps PlayingState takes when a door is entered

@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using CherryCollector.Systems.Input;
+using CherryCollector.Systems.Save;
 
 namespace CherryCollector.Systems.Capture
 {
@@ -46,6 +47,9 @@ namespace CherryCollector.Systems.Capture
             _outputDirectory = options.OutputDirectory;
             Directory.CreateDirectory(_outputDirectory);
         }
+
+        /// <summary>The save the capture run uses: in memory, with the fake bests of the script (never the real file).</summary>
+        public ISaveStore SaveStore => _script.SaveStore;
 
         /// <summary>The input strategy that replaces the keyboard.</summary>
         public IInputReader Input => _script.Input;

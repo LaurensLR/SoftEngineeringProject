@@ -5,6 +5,7 @@ using CherryCollector.States.GameStates;
 using CherryCollector.Systems;
 using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
+using CherryCollector.Systems.Save;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -24,12 +25,21 @@ namespace CherryCollector.Tests
             Stats = new GameStats(Events);
             Levels = TestWorld.EmptyLevel(levelObjects);
             Hero = TestWorld.CreateHero(_input, Levels, new Vector2(100, 100), events: Events);
-            UI = new UIManager(null, Hero, Levels, Settings);
+            UI = new UIManager(null, Hero, Levels, Settings, Stats);
+            SaveStore = new InMemorySaveStore();
+            Progress = new ProgressTracker(Events, SaveStore, Settings, Stats);
             Particles = new ParticleSystem(Events);
         }
 
         public IGameState ChangedTo { get; private set; }
         public bool ExitCalled { get; private set; }
+
+        /// <summary>The level number of the last StartGameAt call (0 = never called).</summary>
+        public int StartedAtLevel { get; private set; }
+
+        /// <summary>The in-memory save behind Progress.</summary>
+        public InMemorySaveStore SaveStore { get; }
+        public ProgressTracker Progress { get; }
 
         public Hero Hero { get; }
         public LevelManager Levels { get; }
@@ -49,6 +59,7 @@ namespace CherryCollector.Tests
 
         public void ChangeState(IGameState newState) => ChangedTo = newState;
         public void ResetGame() { }
+        public void StartGameAt(int levelNumber) => StartedAtLevel = levelNumber;
         public void RestartLevel() { }
         public void FocusCameraOnHero() { }
         public void Exit() => ExitCalled = true;

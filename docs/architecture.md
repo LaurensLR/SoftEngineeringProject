@@ -10,6 +10,8 @@ This page shows the main classes and which design pattern each part uses. It mat
 | **Factory (registry)** | `LevelObjectFactory`, filled by `DefaultObjects` | A new map character is one `Register` line; the factory never changes |
 | **Repository** | `ILevelRepository` with `FileLevelRepository`, `InMemoryLevelRepository` | `Level` parses maps and does not care where they are stored; tests use memory |
 | **Observer (event bus)** | `IEventBus`, `GameEvents`, the events in `GameEventTypes.cs`, subscribers `GameStats`, `AudioManager`, `ParticleSystem` | Hero, cherries, levels and states publish; sound, particles and stats listen without being referenced |
+| **Repository (save)** | `ISaveStore` with `FileSaveStore`, `InMemorySaveStore`; `SaveData` is the data | `ProgressTracker` does not care where the save lives; tests and capture mode use memory, the game uses `%AppData%/CherryDungeons/save.json` |
+| **Observer (progress)** | `ProgressTracker` listening to `LevelCompleted` and `GameStarted` | Best times, golden cherries and unlocked levels are saved without any game object knowing |
 | **Decorator** | `TransitionState` wrapping two `IGameState`s | A fade between screens added without changing any state |
 | **Object Pool** | `ParticleSystem` | A fixed array of particle structs; nothing is allocated per frame |
 | **Strategy (input readers)** | `IInputReader` with `KeyBoardReader`, `GamePadReader`, `ScriptedInputReader` | `Hero` does not know which device is used; capture mode swaps in a script |
@@ -47,14 +49,41 @@ classDiagram
         +Settings
         +Events
         +Stats
+        +Progress
         +Input
         +FadeSeconds
         +ChangeState(IGameState)
         +ResetGame()
+        +StartGameAt(int)
         +RestartLevel()
         +FocusCameraOnHero()
         +Exit()
     }
+    class ProgressTracker {
+        +Data
+        +IsNewBest(int)
+        +SaveSettings()
+    }
+    class ISaveStore {
+        <<interface>>
+        +Load() SaveData
+        +Save(SaveData)
+    }
+    class FileSaveStore
+    class InMemorySaveStore
+    class SaveData {
+        +UnlockedLevels
+        +BestTimes
+        +HardcoreBestTimes
+        +GoldenCherries
+        +Settings
+    }
+    class MenuNavigator {
+        +Selected
+        +Update(InputState)
+        +Select(int)
+    }
+    class LevelSelectState
     class IGameState {
         <<interface>>
         +Update(IGameContext, GameTime)
@@ -333,6 +362,16 @@ classDiagram
     Game1 --> GameEvents : owns
     IGameContext --> IEventBus : Events
     IGameContext --> GameStats : Stats
+    IGameContext --> ProgressTracker : Progress
+    ProgressTracker ..> IEventBus : subscribes
+    ProgressTracker ..> GameStats : reads times
+    ProgressTracker --> ISaveStore
+    ProgressTracker --> SaveData : Data
+    ISaveStore <|.. FileSaveStore
+    ISaveStore <|.. InMemorySaveStore
+    IGameState <|.. LevelSelectState
+    LevelSelectState --> MenuNavigator
+    LevelSelectState ..> IGameContext : Progress.Data
 ```
 
 ## Events
@@ -360,12 +399,20 @@ Subscribers:
 
 | Subscriber | Listens to | Does |
 |---|---|---|
+| `ProgressTracker` | `GameStarted`, `LevelCompleted` | Unlocks the next level, records the best time (normal or hardcore) from `GameStats`, the golden cherries, keeps the NEW BEST tags of this game, then saves |
 | `GameStats` | `GameStarted`, `LevelStarted`, `CherryCollected`, `GoldenCherryCollected`, `HeroHurt`, `HeroDied` | Deaths, hits, cherries, golden cherries (collected and available) and time per level |
 | `AudioManager` | `HeroJumped`, `EnemyStomped`, `CherryCollected`, `HeroHurt`, `DoorOpened`, `HeroDied`, `ButtonClicked`, `LevelCompleted`, `LevelStarted`, `ReturnedToMenu`, `GoldenCherryCollected`, `SpringBounced`, `CheckpointReached`, `ExtraLifeCollected`, `BlockCrumbled`, `FrogJumped`, `TurretFired` | Plays the generated sound effects and starts or stops the music of the level (menus are silent) |
 | `ParticleSystem` | `CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `EnemyStomped`, `HeroLanded`, `HeroHurt`, `LevelStarted` | Spawns sparkles, puffs, dust and sparks from a fixed pool; a new level clears them |
 | `Game1` (camera) | `HeroHurt`, `HeroDied`, `EnemyStomped`, `HeroRespawned` | `Camera2D.Shake`: big for a hit or death, small for a stomp; `Snap` to the hero after a respawn |
 
-The save file of a later sprint can subscribe the same way.
+## Save file and progress
+
+- **Where:** `FileSaveStore.DefaultPath` is `%AppData%/CherryDungeons/save.json` (JSON, System.Text.Json, indented). The path can be given, so tests use a temporary folder. `Game1` uses the file store; capture mode uses an `InMemorySaveStore` (filled with fake bests by the script) and the unit tests use `InMemorySaveStore` too, so neither ever touches the real file.
+- **Data:** `SaveData` holds `UnlockedLevels`, `BestTimes`, `HardcoreBestTimes` and `GoldenCherries` (level number to value) and `SettingsData` (music and SFX volume, muted, fullscreen, reduce motion, show timer, and `KeyBindings` as a placeholder for key rebinding). `SaveSerializer` is the only place that knows the JSON options.
+- **Safe loading:** a missing file, or a file that is damaged or empty or has the wrong shape, gives default data. A damaged file is copied to `save.json.bak` first. Missing parts are filled with defaults and impossible numbers are dropped (`SaveData.Normalize`). Loading never throws.
+- **Safe saving:** the JSON is written to `save.json.tmp` and swapped in (`File.Replace`/`Move`), so a crash cannot leave half a file. A failed write is ignored.
+- **When it is saved:** `ProgressTracker` saves on every `LevelCompleted` (time, golden cherries, unlock) and when `Game1` calls `SaveSettings()` (mute with M, F11 fullscreen toggle). The settings are applied to `GameSettings` when the tracker is created.
+- **Who reads it:** `LevelSelectState` reads `Progress.Data`, `WinSummary` and `WinState` use `Progress.IsNewBest` and `GameStats`, `UIManager` reads `GameStats` and `GameSettings.ShowTimer` for the HUD timer.
 
 ## Platforms, blocks and pads
 
@@ -390,4 +437,4 @@ The save file of a later sprint can subscribe the same way.
 1. `Game1.Update` calls `PolledInput.Poll()` once per frame. That reads the `CompositeInputReader` (keyboard + gamepad) or, in capture mode, the `ScriptedInputReader`.
 2. The resulting `InputState` is shared: `Hero` reads it through `IInputReader.ReadInput()` (movement, jump), the states read it through `IGameContext.Input` (pause in `PlayingState` and `PauseState`, back in `StartState`), and `Game1` reads `MutePressed` (key M, pad Back) to toggle `GameSettings.Muted` in every state.
 3. "Pressed" fields are edges (true on the first frame only), so no state has to remember the previous key state.
-4. Menus are mouse-only for now: buttons read `Mouse` inside `Button`. The readers already fill `MenuUp`, `MenuDown` and `Confirm`, but no state reads them yet. Keyboard and gamepad menu navigation is backlog item M5 (Sprint 5).
+4. `LevelSelectState` is the first menu that also uses the keyboard and pad: `MenuNavigator` (in `UI/`) turns `MenuUp`/`MenuDown` into a selected item, skipping locked levels, and the state acts on `Confirm` and `Back`. Other menus can reuse it. The other menus are mouse-only for now: buttons read `Mouse` inside `Button`. The readers already fill `MenuUp`, `MenuDown` and `Confirm`, but no state reads them yet. Keyboard and gamepad menu navigation is backlog item M5 (Sprint 5).

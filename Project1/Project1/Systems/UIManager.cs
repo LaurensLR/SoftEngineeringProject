@@ -1,5 +1,6 @@
 ﻿using CherryCollector.Entities.World;
 using CherryCollector.Levels;
+using CherryCollector.Systems.Events;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -12,7 +13,8 @@ namespace CherryCollector.Systems
     ///   Manages the in-game user interface (HUD) that displays during gameplay:
     ///   lives as pixel hearts (full or empty, as many as GameSettings.MaxLives: three, or one
     ///   in hardcore mode), "LEVEL n/total", "CHERRIES x/y", a MUTED tag, a centered level
-    ///   intro banner and temporary notification messages.
+    ///   intro banner, the level timer (GameSettings.ShowTimer; time of the current level from
+    ///   GameStats) and temporary notification messages.
     ///   DESIGN PATTERNS APPLIED:
     ///   [OBSERVER PATTERN]
     ///   UIManager subscribes to Hero's LivesChanged event
@@ -48,6 +50,7 @@ namespace CherryCollector.Systems
         private readonly SpriteFont _font;
         private readonly LevelManager _levelManager;
         private readonly GameSettings _settings;
+        private readonly GameStats _stats;
         private int _heroLives;
 
         // Message system fields
@@ -58,8 +61,10 @@ namespace CherryCollector.Systems
         private string _bannerText = "";
         private float _bannerTimer = 0f;
 
-        public UIManager(SpriteFont font, Hero hero, LevelManager levelManager, GameSettings settings)
+        /// <param name="stats">Source of the level timer; null = no timer.</param>
+        public UIManager(SpriteFont font, Hero hero, LevelManager levelManager, GameSettings settings, GameStats stats = null)
         {
+            _stats = stats;
             _font = font;
             _levelManager = levelManager;
             _settings = settings;
@@ -105,6 +110,8 @@ namespace CherryCollector.Systems
             string level = $"LEVEL {_levelManager.CurrentLevelNumber}/{_levelManager.LevelCount}";
             spriteBatch.DrawString(_font, level, new Vector2(400 - _font.MeasureString(level).X / 2, 20), Color.White);
 
+            DrawTimer(spriteBatch);
+
             string cherries = $"CHERRIES {_levelManager.CherriesCollected}/{_levelManager.CherriesTotal}";
             spriteBatch.DrawString(_font, cherries, new Vector2(780 - _font.MeasureString(cherries).X, 20), Color.White);
 
@@ -130,6 +137,16 @@ namespace CherryCollector.Systems
                 Vector2 position = new Vector2(400 - textSize.X / 2, 400);
                 spriteBatch.DrawString(_font, _activeMessage, position, Color.Yellow);
             }
+        }
+
+        // Time on the current level under the level number; hidden by GameSettings.ShowTimer
+        private void DrawTimer(SpriteBatch spriteBatch)
+        {
+            if (!_settings.ShowTimer || _stats == null) return;
+
+            float seconds = _stats.Levels.TryGetValue(_levelManager.CurrentLevelNumber, out var level) ? level.Seconds : 0f;
+            string time = TimeFormat.Format(seconds);
+            spriteBatch.DrawString(_font, time, new Vector2(400 - _font.MeasureString(time).X / 2, 44), Color.LightGray);
         }
 
         // One heart per life the hero can have: full for lives left, empty for lives lost

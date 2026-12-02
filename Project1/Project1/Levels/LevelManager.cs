@@ -184,6 +184,13 @@ namespace CherryCollector.Levels
         }
 
 
+        /// <summary>Loads the given level (1 = first), e.g. from the level select screen. Out of range numbers are clamped.</summary>
+        public void StartAtLevel(int levelNumber)
+        {
+            _currentLevelIndex = System.Math.Clamp(levelNumber - 1, 0, _levelData.LevelCount - 1);
+            LoadCurrentLevel();
+        }
+
         public bool HasMoreLevels()
         {
             return _currentLevelIndex + 1 < _levelData.LevelCount;

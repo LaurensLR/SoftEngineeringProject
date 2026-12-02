@@ -12,6 +12,7 @@ namespace CherryCollector.States.GameStates
     ///   provides buttons to start the game, toggle difficulty, or quit.   
     ///   STATE TRANSITIONS:     
     ///     StartState → [START clicked] → PlayingState    
+    ///     StartState → [LEVEL SELECT clicked] → LevelSelectState
     ///     StartState → [QUIT clicked]  → Exit game       
     ///   DESIGN PATTERNS APPLIED:       
     ///   [STATE PATTERN - Concrete State]       
@@ -35,6 +36,7 @@ namespace CherryCollector.States.GameStates
     {
         // UI COMPONENTS - Buttons for user interaction
         private readonly Button _startButton;
+        private readonly Button _levelSelectButton;
         private readonly Button _hardcoreButton;
         private readonly Button _quitButton;
         private readonly SpriteFont _font;
@@ -50,9 +52,10 @@ namespace CherryCollector.States.GameStates
             _font = font;
 
             // Create buttons at specific screen positions (800x480 virtual coordinates)
-            _startButton = new Button(new Rectangle(325, 220, 150, 40), "START", font, Color.White);
-            _hardcoreButton = new Button(new Rectangle(290, 280, 220, 40), "HARDCORE: OFF", font, Color.White);
-            _quitButton = new Button(new Rectangle(325, 340, 150, 40), "QUIT", font, Color.White);
+            _startButton = new Button(new Rectangle(325, 200, 150, 40), "START", font, Color.White);
+            _levelSelectButton = new Button(new Rectangle(290, 250, 220, 40), "LEVEL SELECT", font, Color.White);
+            _hardcoreButton = new Button(new Rectangle(290, 300, 220, 40), "HARDCORE: OFF", font, Color.White);
+            _quitButton = new Button(new Rectangle(325, 350, 150, 40), "QUIT", font, Color.White);
         }
 
         /// <summary>
@@ -81,6 +84,13 @@ namespace CherryCollector.States.GameStates
             if (_startButton.IsClicked(context.ScaleMatrix, context.Events))
             {
                 context.ResetGame();
+            }
+
+            // LEVEL SELECT: Pick a level from the saved progress
+            if (_levelSelectButton.IsClicked(context.ScaleMatrix, context.Events))
+            {
+                context.ChangeState(new LevelSelectState(_font, context.Levels.LevelCount));
+                return;
             }
 
             // HARDCORE: Toggle difficulty
@@ -116,6 +126,7 @@ namespace CherryCollector.States.GameStates
 
             // Draw all buttons
             _startButton.Draw(spriteBatch);
+            _levelSelectButton.Draw(spriteBatch);
             _hardcoreButton.Draw(spriteBatch);
             _quitButton.Draw(spriteBatch);
         }

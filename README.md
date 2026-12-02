@@ -2,8 +2,8 @@
 
 A 2D pixel platformer made with MonoGame (C#, .NET 8) for the Software Engineering course. You play a small
 white hero in a dungeon: collect every cherry in a level, dodge spikes and enemies, then walk into the door to
-reach the next level. The game has eight levels, a start menu, a pause menu, game over and win screens, and a
-hardcore mode with one life.
+reach the next level. The game has eight levels, a start menu, a level select screen, a pause menu, game over and
+win screens, a level timer, saved progress and best times, and a hardcore mode with one life.
 
 The assembly is called `CherryCollector`. The code is written to show SOLID principles and design patterns (see
 [Design patterns](#design-patterns) and [docs/architecture.md](docs/architecture.md) for the class diagram), and
@@ -20,7 +20,7 @@ The assembly is called `CherryCollector`. The code is written to show SOLID prin
 | Quit from the start menu | Esc |
 | Mute / unmute all sound | M |
 | Toggle windowed / fullscreen | F11 or Alt+Enter |
-| Menu buttons | Mouse click |
+| Menu buttons | Mouse click. The level select screen also works with Up / Down (or W / S), Enter or Space to start, Esc to go back, or the pad d-pad / stick and A |
 | Gamepad (works at the same time as the keyboard) | Left stick or d-pad moves (down drops through a platform), A jumps, Start pauses, B goes back, Back/Select mutes |
 
 Rules in short:
@@ -47,7 +47,7 @@ Rules in short:
 | `J` | **Spring pad:** touch it for a big bounce, more than twice as high as a jump. |
 | `G` | **Frog:** every 1.8 s, when you are within 10 tiles, it crouches (a warning) and then jumps one arc towards you. Stomp it from above. |
 | `T` | **Turret:** fires a slow shot every 2.5 s while you are within 30 tiles. It faces away from the wall it is built against (left when it has no wall, or walls on both sides). A shot costs a life and is stopped by walls. You can stomp the turret. |
-| `*` | **Golden cherry:** optional, the door does not need it. The win screen shows how many you found. |
+| `*` | **Golden cherry:** optional, the door does not need it. The win table shows how many you found per level. |
 
 ## Levels
 
@@ -62,7 +62,14 @@ Rules in short:
 | 7 | Crossfire | 100 x 30 | Turrets (cover, stomping one, shots across stairs), an extra life |
 | 8 | The Long Way Home | 150 x 30 | Everything mixed, with a snail and a bat |
 
-Levels 4 to 8 each hide one golden cherry (levels 1 to 3 have none), so the win screen shows `GOLDEN CHERRIES x/5`.
+Levels 4 to 8 each hide one golden cherry (levels 1 to 3 have none), so the total row of the win table shows `x/5`.
+
+## Progress, timer and level select
+
+- **Timer:** the HUD shows the time of the current level (`m:ss.t`) under the level number. `GameSettings.ShowTimer` turns it off (default on; the settings menu comes later).
+- **Win screen:** a table with the time, deaths, cherries and golden cherries of every level you played, a total row, and a yellow `NEW BEST` where your time beat the saved best (or was the first one).
+- **Level select:** the LEVEL SELECT button on the start menu lists all levels. Level 1 is always open; finishing a level opens the next one. Each row shows your best time, your best **hardcore** time (a separate record for one-life runs) and the golden cherries you found. Picking a level starts a new game there with full lives.
+- **Save file:** progress and settings are saved as JSON in `%AppData%/CherryDungeons/save.json` (on Windows `C:\Users\<you>\AppData\Roaming\CherryDungeons\save.json`): unlocked levels, best times (normal and hardcore), golden cherries, volumes, mute, fullscreen, reduce motion and show timer. It is saved when you finish a level and when you mute or change fullscreen. Delete the file to start over. If the file is missing or damaged the game starts with defaults (a damaged file is kept as `save.json.bak`). Tests and capture mode never touch this file.
 
 ## Game feel
 
@@ -86,7 +93,7 @@ pipeline, so it needs an internet connection once. The game starts fullscreen; p
 
 ## How to test
 
-Unit tests (xUnit) cover physics, the hero, the platforms, checkpoints, pickups, crumbling blocks and springs, levels and level loading, snails, frogs, turrets and their shots, the camera and its shake, settings, screen scaling, the input readers, the event bus, the generated sound, the particle pool, the fade and `PlayingState` (driven with a fake `IGameContext`). They need no window:
+Unit tests (xUnit) cover the save file (round trip, missing and corrupt files), progress tracking, the menu navigator, the win table, physics, the hero, the platforms, checkpoints, pickups, crumbling blocks and springs, levels and level loading, snails, frogs, turrets and their shots, the camera and its shake, settings, screen scaling, the input readers, the event bus, the generated sound, the particle pool, the fade and `PlayingState` (driven with a fake `IGameContext`). They need no window:
 
     dotnet test Project1/Project1.sln
 
@@ -96,7 +103,7 @@ request.
 ### Capture mode
 
 Capture mode checks the game without playing it. The game starts windowed at 800x480 with a fixed 60 fps step,
-plays a scripted demo (menu, level 1, pause, level 2, level 3 at the start and scrolled by the camera, one picture of each of levels 4 to 8, game over, win with the golden cherry line), saves numbered PNG screenshots and
+plays a scripted demo (menu, level select with fake saved bests, level 1, pause, level 2, level 3 at the start and scrolled by the camera, one picture of each of levels 4 to 8, game over, win with the stats table and NEW BEST tags), saves numbered PNG screenshots and
 exits by itself:
 
     powershell -File Project1/capture.ps1 captures
@@ -116,6 +123,7 @@ starts normally.
 | **State** | `IGameState` with `StartState`, `PlayingState`, `PauseState`, `GameOverState`, `WinState` (Game1 only delegates to the current state; states get an `IGameContext`, never `Game1`). `IHeroState` with `NormalState` and `DeadState` for the hero. |
 | **Factory** (with a registry) | `LevelObjectFactory` keeps a `Dictionary<char, Func<Vector2, IWorldQuery, IGameObject>>` and knows no object types itself. `DefaultObjects.Register` (called from Game1) links `#` tile, `^` spike, `C` cherry, `D` door, `S` snail, `B` bat, `-` `=` `|` platforms, `F` flag, `H` heart, `%` crumbling block, `J` spring, `*` golden cherry, `G` frog and `T` turret to their creators; unknown characters are ignored. `P` is the hero spawn and creates no object. A new object type is one `Register` line. |
 | **Repository** | `ILevelRepository` is the source of level maps; `Level` only parses what it gets. `FileLevelRepository` reads `Content/Levels/levelN.txt` (sorted by number), `InMemoryLevelRepository` is used in the tests. |
+| **Repository (save)** / **Observer** | `ISaveStore` (`FileSaveStore`, `InMemorySaveStore`) holds the `SaveData`; `ProgressTracker` listens to `LevelCompleted` and saves best times and unlocks. Tests and capture mode use the in-memory store. |
 | **Camera** | `Camera2D` follows the hero with a lerp and is clamped to the level size (taken from the map, not from a screen constant). `PlayingState` draws the world with camera matrix * screen scale and the HUD with the screen scale only, so the HUD stays fixed. A level smaller than the screen is centered. |
 | **Observer** | Event bus: `IEventBus` / `GameEvents` with typed events (`CherryCollected`, `GoldenCherryCollected`, `ExtraLifeCollected`, `CheckpointReached`, `SpringBounced`, `BlockCrumbled`, `FrogJumped`, `TurretFired`, `EnemyStomped`, `HeroHurt`, `HeroDied`, `HeroRespawned`, `HeroJumped`, `HeroLanded`, `LevelStarted`, `LevelCompleted`, `DoorOpened`, `ButtonClicked`, `GameStarted`). Entities publish; the subscribers are `GameStats` (deaths, hits, cherries, time per level), `AudioManager` (sound and music), `ParticleSystem` (effects), and `Game1` for the camera shake. No entity references any of them. `Hero` also raises `LivesChanged` and `Died`; `UIManager` listens. `CollisionManager` notifies both objects of a collision. |
 | **Object Pool** | `ParticleSystem` creates its array of particle structs once. Spawning takes a free slot, expiring frees it, a full pool drops new particles, so no allocation happens per frame. |
@@ -151,6 +159,7 @@ itself stays unchanged.
       Systems/                        physics, collision, camera, animation, UI, settings, capture mode
       Systems/Input/                  InputState, readers (keyboard, gamepad, scripted, composite), InputBindings
       Systems/Events/                 event bus, event types, GameStats
+      Systems/Save/                   SaveData, ISaveStore (File/InMemory), ProgressTracker
       Systems/Audio/                  SfxSynth and MusicComposer (generated sound), AudioManager
       Content/                        textures and font (built by the MonoGame content pipeline)
       Content/Levels/                 level1.txt, level2.txt ... (plain files, copied to the output) and the map legend

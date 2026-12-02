@@ -1,4 +1,5 @@
 ﻿using CherryCollector.Systems.Input;
+using CherryCollector.Systems.Save;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,6 +26,9 @@ namespace CherryCollector.Systems.Capture
 
         public string Name { get; }
         public ScriptedInputReader Input { get; } = new ScriptedInputReader();
+
+        /// <summary>The save the game runs on: in memory, so a capture never writes the real save file.</summary>
+        public ISaveStore SaveStore { get; set; } = new InMemorySaveStore();
 
         /// <summary>The game exits after this frame has been drawn.</summary>
         public int EndFrame { get; set; }

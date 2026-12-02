@@ -16,14 +16,20 @@ namespace CherryCollector.Systems
     ///     • Volumes are 0 to 1; a value outside that range is clamped
     ///     • Muted silences music and effects (toggled with M)
     ///     • ReduceMotion turns screen shake off
+    ///     • ShowTimer shows the level timer in the HUD (default on)
+    ///     • Fullscreen is the window mode at start-up (default on); Game1 keeps it in sync with F11
+    ///   ProgressTracker fills these from the save file at start-up and saves them again.
     /// </summary>
     public class GameSettings
     {
         public const int NormalLives = 3;
         public const int HardcoreLives = 1;
 
-        private float _musicVolume = 0.5f;
-        private float _sfxVolume = 0.8f;
+        public const float DefaultMusicVolume = 0.5f;
+        public const float DefaultSfxVolume = 0.8f;
+
+        private float _musicVolume = DefaultMusicVolume;
+        private float _sfxVolume = DefaultSfxVolume;
 
         /// <summary>One life instead of three.</summary>
         public bool Hardcore { get; set; }
@@ -50,5 +56,11 @@ namespace CherryCollector.Systems
 
         /// <summary>Turns off screen shake for players who find it unpleasant.</summary>
         public bool ReduceMotion { get; set; }
+
+        /// <summary>Shows the level timer in the HUD.</summary>
+        public bool ShowTimer { get; set; } = true;
+
+        /// <summary>Fullscreen (true) or a 1280x720 window (false).</summary>
+        public bool Fullscreen { get; set; } = true;
     }
 }

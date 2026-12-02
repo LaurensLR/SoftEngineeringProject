@@ -41,6 +41,9 @@ namespace CherryCollector.UI
 
         public string Text { get; set; }
 
+        /// <summary>True when the mouse was over the button at the last IsClicked call.</summary>
+        public bool IsHovered => _hovered;
+
         public Button(Rectangle bounds, string text, SpriteFont font, Color color)
         {
             _bounds = bounds;

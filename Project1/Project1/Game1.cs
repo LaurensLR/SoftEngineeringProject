@@ -8,6 +8,7 @@ using CherryCollector.Systems.Audio;
 using CherryCollector.Systems.Capture;
 using CherryCollector.Systems.Events;
 using CherryCollector.Systems.Input;
+using CherryCollector.Systems.Save;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -53,6 +54,7 @@ namespace CherryCollector
     ///   [DECORATOR] ChangeState() wraps the old and the new state in a TransitionState, which
     ///   fades the screen out and in (about 0.3 s). PlayingState fades between levels with the
     ///   same FadeSeconds. Capture mode skips both fades.
+    ///   [OBSERVER] ProgressTracker listens for completed levels and saves the progress.
     ///   [OBSERVER] The sound (AudioManager, not in capture mode) and the particles listen to
     ///   the event bus; M toggles GameSettings.Muted here, in the one place every state shares.
     ///   SOLID PRINCIPLES APPLIED:       
@@ -97,6 +99,12 @@ namespace CherryCollector
 
         /// <summary>Counts deaths, cherries and time per level by listening to Events.</summary>
         public GameStats Stats { get; }
+
+        /// <summary>
+        /// Loads and saves progress (unlocked levels, best times, settings) by listening to Events.
+        /// Capture mode uses an in-memory save, so a screenshot run never touches the real file.
+        /// </summary>
+        public ProgressTracker Progress { get; }
 
         /// <summary>Sparkles, puffs and dust, spawned by listening to Events (pooled, nothing allocated per frame).</summary>
         public ParticleSystem Particles { get; }
@@ -145,7 +153,9 @@ namespace CherryCollector
         /// </param>
         public Game1(CaptureOptions capture)
         {
+            _capture = capture != null ? new CaptureDirector(capture) : null;
             Stats = new GameStats(Events);
+            Progress = new ProgressTracker(Events, _capture?.SaveStore ?? new FileSaveStore(), Settings, Stats);
             Particles = new ParticleSystem(Events);
             Camera = new Camera2D(VirtualWidth, VirtualHeight, Settings);
 
@@ -163,7 +173,6 @@ namespace CherryCollector
 
             if (capture != null)
             {
-                _capture = new CaptureDirector(capture);
                 FadeSeconds = 0f; // screenshots are taken a few frames after a switch: no fade in the way
                 IsMouseVisible = false;
                 IsFixedTimeStep = true;
@@ -177,7 +186,7 @@ namespace CherryCollector
 
             IsMouseVisible = true;
             _graphics.HardwareModeSwitch = false;
-            SetFullscreen(true);
+            SetFullscreen(Settings.Fullscreen);
         }
 
         /// <summary>
@@ -264,7 +273,7 @@ namespace CherryCollector
 
             // Create hero with all dependencies injected
             Hero = new Hero(walk, idle, hurt, death, _input, Levels, collisionManager, physicsManager, Settings, Events);
-            UI = new UIManager(Font, Hero, Levels, Settings);
+            UI = new UIManager(Font, Hero, Levels, Settings, Stats);
 
             // Sound (OBSERVER): listens to the event bus; not in capture mode
             if (_capture == null) _audio = new AudioManager(Events, Settings);
@@ -304,10 +313,16 @@ namespace CherryCollector
         /// STRATEGY: Full game reset (from menu or after winning all levels).
         /// Resets to level 0 and starts fresh.
         /// </summary>
-        public void ResetGame()
+        public void ResetGame() => StartGameAt(1);
+
+        /// <summary>
+        /// Starts a new game at the given level (the level select screen). Same as ResetGame
+        /// for level 1: stats clear, lives are refilled.
+        /// </summary>
+        public void StartGameAt(int levelNumber)
         {
             Events.Publish(new GameStarted()); // before the level loads, so GameStats clears first
-            Levels.ResetLevel(true);  // true = go back to level 0
+            Levels.StartAtLevel(levelNumber);
             Hero.Reset(Levels.SpawnPoint);
             FocusCameraOnHero();
             UI.ShowLevelIntro();
@@ -349,6 +364,8 @@ namespace CherryCollector
             {
                 SetFullscreen(!_graphics.IsFullScreen);
                 UpdateScaleMatrix();
+                Settings.Fullscreen = _graphics.IsFullScreen;
+                Progress.SaveSettings();
             }
 
             // Capture mode: one Update per Draw, so every screenshot shows its own frame
@@ -358,7 +375,11 @@ namespace CherryCollector
                 _input.Poll();
 
                 // M mutes and unmutes in every state
-                if (Input.MutePressed) Settings.Muted = !Settings.Muted;
+                if (Input.MutePressed)
+                {
+                    Settings.Muted = !Settings.Muted;
+                    Progress.SaveSettings();
+                }
                 _audio?.Update();
 
                 // STATE PATTERN: Delegate update to current state
