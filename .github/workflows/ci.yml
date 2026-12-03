@@ -12,10 +12,10 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: |
@@ -58,18 +58,46 @@ jobs:
             coverage-report/
           if-no-files-found: warn
 
-      # The capture tour opens a real OpenGL window. A windows-latest runner has no GPU, so this
-      # can fail there (no usable GL driver); it must not turn a green build red.
-      # The screenshots are a visual aid, not a gate.
+      - name: Upload the built game
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-build
+          path: Project1/Project1/bin/Release/net8.0/
+          retention-days: 1
+
+  # The capture tour draws in a real OpenGL window. The Windows runners have no usable OpenGL
+  # driver; Linux draws in software (Mesa) on a virtual screen (Xvfb). The same build runs on both.
+  screenshots:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install a virtual screen and software OpenGL
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libgl1 libglx-mesa0
+
+      - name: Download the built game
+        uses: actions/download-artifact@v8
+        with:
+          name: game-build
+          path: game
+
       - name: Capture tour
-        continue-on-error: true
-        timeout-minutes: 5
-        run: dotnet run --project Project1/Project1/CherryCollector.csproj --configuration Release --no-build -- --capture captures
+        working-directory: game
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SDL_AUDIODRIVER: dummy
+        run: xvfb-run -a -s "-screen 0 1280x720x24" dotnet CherryCollector.dll --capture "$GITHUB_WORKSPACE/captures"
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: capture-screenshots
           path: captures/
-          if-no-files-found: warn
+          if-no-files-found: error
