@@ -37,6 +37,9 @@ namespace CherryCollector.Core
         /// <summary>The bounds of every solid block that overlaps the given area.</summary>
         IEnumerable<Rectangle> SolidBlocksIn(Rectangle area);
 
+        /// <summary>The height of the level in pixels.</summary>
+        int LevelHeight { get; }
+
         /// <summary>The center of the hero, updated by the hero every frame.</summary>
         Vector2 HeroCenter { get; }
 

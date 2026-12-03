@@ -24,7 +24,7 @@ namespace CherryCollector.Entities.World
     ///     • Standing on it is reported by Hero through IStandable (an edge contact is no overlap,
     ///       so OnCollision cannot tell)
     ///     • while shaking only the drawing jitters; Bounds never changes
-    ///     • it can come back while the hero overlaps it: PhysicsManager then lifts the hero out on top
+    ///     • it waits to come back while the hero is inside its place, so the hero never gets stuck in it
     ///   DESIGN PATTERNS APPLIED:
     ///   [STATE] A small enum state machine inside the object, because the three phases share
     ///   all data and have no behaviour beyond the timer.
@@ -46,6 +46,7 @@ namespace CherryCollector.Entities.World
 
         private readonly IEventBus _events;
         private float _timer;
+        private bool _occupied; // the hero overlapped it since the last Update
 
         public Vector2 Position { get; }
         public Rectangle Bounds => new Rectangle((int)Position.X, (int)Position.Y, Level.TileSize, Level.TileSize);
@@ -68,6 +69,8 @@ namespace CherryCollector.Entities.World
 
         public void Update(GameTime gameTime)
         {
+            bool occupied = _occupied;
+            _occupied = false;
             if (State == CrumbleState.Solid) return;
 
             _timer += (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -78,7 +81,7 @@ namespace CherryCollector.Entities.World
                 _timer = 0;
                 _events?.Publish(new BlockCrumbled(Position));
             }
-            else if (State == CrumbleState.Gone && _timer >= GoneSeconds)
+            else if (State == CrumbleState.Gone && _timer >= GoneSeconds && !occupied)
             {
                 State = CrumbleState.Solid;
                 _timer = 0;
@@ -120,6 +123,7 @@ namespace CherryCollector.Entities.World
 
         public void OnCollision(IGameObject other)
         {
+            _occupied = true;
         }
     }
 }

@@ -29,8 +29,8 @@ namespace CherryCollector.States.GameStates
     public class LevelSelectState : IGameState
     {
         private const int FirstRowY = 72;
-        private const int RowHeight = 34;
-        private const int RowStep = 37;
+        private const int MaxRowStep = 37;
+        private const int RowsHeight = 354; // room for the rows above the BACK button
         private const int RowX = 100;
         private const int RowWidth = 600;
 
@@ -42,6 +42,7 @@ namespace CherryCollector.States.GameStates
 
         private readonly SpriteFont _font;
         private readonly int _levelCount;
+        private readonly int _rowStep; // smaller when there are more than 9 levels
         private readonly Button[] _rows;
         private readonly Button _backButton;
         private readonly MenuNavigator _navigator;
@@ -53,18 +54,20 @@ namespace CherryCollector.States.GameStates
         {
             _font = font;
             _levelCount = levelCount;
+            _rowStep = System.Math.Min(MaxRowStep, RowsHeight / levelCount);
 
             _rows = new Button[levelCount];
             for (int i = 0; i < levelCount; i++)
             {
-                _rows[i] = new Button(new Rectangle(RowX, FirstRowY + i * RowStep, RowWidth, RowHeight), "", font, Color.White);
+                _rows[i] = new Button(new Rectangle(RowX, FirstRowY + i * _rowStep, RowWidth, _rowStep - 3), "", font, Color.White);
             }
 
-            int backY = FirstRowY + levelCount * RowStep + 8;
+            int backY = FirstRowY + levelCount * _rowStep + 8;
             _backButton = new Button(new Rectangle(325, backY, 150, 40), "BACK", font, Color.White);
 
             // Items 0..levelCount-1 are the levels (locked ones are skipped), the last item is BACK
             _navigator = new MenuNavigator(levelCount + 1, index => index >= levelCount || _save.IsUnlocked(index + 1));
+            UpdateFocus();
         }
 
         public void Update(IGameContext context, GameTime gameTime)
@@ -100,6 +103,7 @@ namespace CherryCollector.States.GameStates
             if (_mouseSeen && hovered != _lastHovered && hovered >= 0) _navigator.Select(hovered);
             _lastHovered = hovered;
             _mouseSeen = true;
+            UpdateFocus();
 
             if (backClicked)
             {
@@ -114,6 +118,13 @@ namespace CherryCollector.States.GameStates
                 if (onBack) GoBack(context);
                 else context.StartGameAt(_navigator.Selected + 1);
             }
+        }
+
+        // The selected row (or BACK) is the only highlighted one, so a locked row never lights up
+        private void UpdateFocus()
+        {
+            for (int i = 0; i < _levelCount; i++) _rows[i].Focused = i == _navigator.Selected;
+            _backButton.Focused = _navigator.Selected >= _levelCount;
         }
 
         private static void GoBack(IGameContext context) => context.ChangeState(new StartState(context.Font));
@@ -131,7 +142,6 @@ namespace CherryCollector.States.GameStates
             }
 
             _backButton.Draw(spriteBatch);
-            DrawSelection(spriteBatch);
         }
 
         private void DrawColumnHeaders(SpriteBatch spriteBatch)
@@ -149,7 +159,7 @@ namespace CherryCollector.States.GameStates
             var row = _rows[index];
             row.Draw(spriteBatch);
 
-            float textY = FirstRowY + index * RowStep + 5;
+            float textY = FirstRowY + index * _rowStep + (_rowStep - 27) / 2;
             if (!_save.IsUnlocked(level))
             {
                 spriteBatch.DrawString(_font, $"LEVEL {level}", new Vector2(LevelX, textY), Color.DimGray);
@@ -163,21 +173,6 @@ namespace CherryCollector.States.GameStates
 
             int golden = _save.GoldenCherriesFound(level);
             if (golden > 0) spriteBatch.DrawString(_font, golden.ToString(), new Vector2(GoldenX, textY), Color.Gold);
-        }
-
-        // A yellow frame around the selected row (or the BACK button)
-        private void DrawSelection(SpriteBatch spriteBatch)
-        {
-            Rectangle bounds = _navigator.Selected >= _levelCount
-                ? new Rectangle(325, FirstRowY + _levelCount * RowStep + 8, 150, 40)
-                : new Rectangle(RowX, FirstRowY + _navigator.Selected * RowStep, RowWidth, RowHeight);
-            bounds.Inflate(4, 3);
-
-            const int thickness = 2;
-            PixelTexture.Fill(spriteBatch, new Rectangle(bounds.Left, bounds.Top, bounds.Width, thickness), Color.Yellow);
-            PixelTexture.Fill(spriteBatch, new Rectangle(bounds.Left, bounds.Bottom - thickness, bounds.Width, thickness), Color.Yellow);
-            PixelTexture.Fill(spriteBatch, new Rectangle(bounds.Left, bounds.Top, thickness, bounds.Height), Color.Yellow);
-            PixelTexture.Fill(spriteBatch, new Rectangle(bounds.Right - thickness, bounds.Top, thickness, bounds.Height), Color.Yellow);
         }
 
         private void DrawCentered(SpriteBatch spriteBatch, string text, int y, Color color)

@@ -235,6 +235,26 @@ namespace CherryCollector.Tests
         }
 
         [Fact]
+        public void CrumblingBlock_WaitsToComeBackWhileTheHeroIsInItsPlace()
+        {
+            // Head height of a hero on the floor
+            var block = new CrumblingBlock(new Vector2(96, TestWorld.StandingY - 8), _events);
+            block.OnStoodOn();
+            Run(block, CrumblingBlock.ShakeSeconds + 0.05f);
+            var level = TestWorld.EmptyLevel(block);
+            level.CurrentLevelObjects.AddRange(TestWorld.Floor(0, 800));
+            var hero = TestWorld.CreateHero(_input, level, new Vector2(96, TestWorld.StandingY), null, _events);
+
+            for (int i = 0; i < 240; i++) { level.Update(TestWorld.Frame()); hero.Update(TestWorld.Frame()); }
+            Assert.Equal(CrumbleState.Gone, block.State);
+            Assert.Equal(TestWorld.StandingY, hero.Position.Y);
+
+            hero.Respawn(new Vector2(300, TestWorld.StandingY)); // out of the way
+            for (int i = 0; i < 3; i++) { level.Update(TestWorld.Frame()); hero.Update(TestWorld.Frame()); }
+            Assert.Equal(CrumbleState.Solid, block.State);
+        }
+
+        [Fact]
         public void CrumblingBlock_StandingOnItAgainWhileShaking_DoesNotRestartTheTimer()
         {
             var block = new CrumblingBlock(new Vector2(0, 0), _events);

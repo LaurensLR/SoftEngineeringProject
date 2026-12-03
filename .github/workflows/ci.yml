@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # The content pipeline (MonoGame.Content.Builder.Task) runs the mgcb tool during the
+      # build. The csproj restores it by itself, doing it here first gives a clear error
+      # when the tool manifest is broken.
+      - name: Restore dotnet tools (mgcb)
+        run: dotnet tool restore --tool-manifest Project1/Project1/.config/dotnet-tools.json
+
+      - name: Restore
+        run: dotnet restore Project1/Project1.sln
+
+      - name: Build
+        run: dotnet build Project1/Project1.sln --configuration Release --no-restore
+
+      # coverlet.msbuild instruments the game while the tests run, so this step builds again.
+      # Game1, Program and the Capture classes are excluded (see the test csproj).
+      - name: Test with coverage
+        run: dotnet test Project1/Project1.sln --configuration Release --no-restore -p:CollectCoverage=true
+
+      # A failed test run writes no report: then these steps are skipped instead of failing too
+      - name: Restore report tool (ReportGenerator)
+        if: always() && hashFiles('Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml') != ''
+        run: dotnet tool restore --tool-manifest .config/dotnet-tools.json
+
+      - name: Coverage summary
+        if: always() && hashFiles('Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml') != ''
+        shell: bash
+        run: |
+          dotnet tool run reportgenerator "-reports:Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml" "-targetdir:coverage-report" "-reporttypes:MarkdownSummaryGithub;Cobertura"
+          cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml
+            coverage-report/
+          if-no-files-found: warn
+
+      # The capture tour opens a real OpenGL window. A windows-latest runner has no GPU, so this
+      # can fail there (no usable GL driver); it must not turn a green build red.
+      # The screenshots are a visual aid, not a gate.
+      - name: Capture tour
+        continue-on-error: true
+        timeout-minutes: 5
+        run: dotnet run --project Project1/Project1/CherryCollector.csproj --configuration Release --no-build -- --capture captures
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-screenshots
+          path: captures/
+          if-no-files-found: warn

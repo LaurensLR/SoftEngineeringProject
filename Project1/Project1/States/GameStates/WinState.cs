@@ -42,7 +42,7 @@ namespace CherryCollector.States.GameStates
 
         // Table columns (virtual pixels) and rows
         private const int LevelX = 90, TimeX = 230, DeathsX = 330, CherriesX = 440, GoldenX = 575, NewBestX = 650;
-        private const int HeaderY = 80, FirstRowY = 106, RowStep = 24;
+        private const int HeaderY = 80, FirstRowY = 106, MaxRowStep = 24, RowsHeight = 288;
 
         public WinState(SpriteFont font)
         {
@@ -91,11 +91,12 @@ namespace CherryCollector.States.GameStates
         {
             DrawRow(spriteBatch, HeaderY, Color.Gray, "LEVEL", "TIME", "DEATHS", "CHERRIES", "GOLD", "");
 
+            int rowStep = System.Math.Min(MaxRowStep, RowsHeight / _rows.Count); // tighter when there are many levels
             for (int i = 0; i < _rows.Count; i++)
             {
                 var row = _rows[i];
                 bool isTotal = i == _rows.Count - 1;
-                int y = FirstRowY + i * RowStep + (isTotal ? 6 : 0);
+                int y = FirstRowY + i * rowStep + (isTotal ? 6 : 0);
                 if (isTotal) PixelTexture.Fill(spriteBatch, new Rectangle(LevelX, y - 4, 570, 2), Color.Gray);
 
                 DrawRow(spriteBatch, y, isTotal ? Color.Gold : Color.White,

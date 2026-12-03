@@ -21,8 +21,9 @@ namespace CherryCollector.Systems
     ///   ONE-WAY PLATFORMS (CollisionType.OneWay):
     ///     • Only solid for a body that is falling or standing with its feet at or above the top
     ///     • A body rising (jumping up through it) or beside it is not stopped
-    ///     • A fresh Down press (InputState.DropPressed) while standing switches every one-way
-    ///       platform off for DropTime seconds, so the body falls through
+    ///     • A fresh Down press (InputState.DropPressed) while standing switches the one-way
+    ///       platform under the feet off for DropTime seconds, so the body falls through it
+    ///       (a platform below it still catches the body)
     ///   SPRING: ApplySpringBounce() launches higher than a jump (Hero calls it when it touches a pad)
     ///   DESIGN PATTERNS APPLIED:    
     ///   [COMPONENT PATTERN / MANAGER PATTERN]       
@@ -79,7 +80,8 @@ namespace CherryCollector.Systems
         private const float JumpBufferTime = 0.12f;  // Grace period for a jump pressed before landing
         private const float KnockbackTime = 0.15f;   // Input is ignored while knocked back
         private const float KnockbackSpeed = 200f;
-        private const float DropTime = 0.2f;         // One-way platforms are ignored this long after a drop
+        private const float DropTime = 0.2f;         // The platform dropped from is ignored this long
+        private const float DropReach = 12f;         // It may sink this far meanwhile (a lift going down); less than a tile
 
         // Jump feel state
         private bool _jumpRising;   // True only for a real jump, so bounces are never cut short
@@ -88,6 +90,7 @@ namespace CherryCollector.Systems
         private float _knockbackTimer;
         private float _knockbackVx;
         private float _dropTimer;
+        private float _dropFromY;   // Where the feet were when the drop started
 
         /// <summary>Right edge of the level in pixels; the left edge is x = 0. Defaults to one 800 px screen.</summary>
         public int WorldWidth { get; set; } = 800;
@@ -190,7 +193,11 @@ namespace CherryCollector.Systems
             _jumpBufferTimer = jumpPressed ? JumpBufferTime : Math.Max(0, _jumpBufferTimer - dt);
             _knockbackTimer = Math.Max(0, _knockbackTimer - dt);
             _dropTimer = Math.Max(0, _dropTimer - dt);
-            if (input.DropPressed && IsGrounded) _dropTimer = DropTime;
+            if (input.DropPressed && IsGrounded)
+            {
+                _dropTimer = DropTime;
+                _dropFromY = entity.Position.Y + entity.Height;
+            }
 
             float newVy = Velocity.Y;
 
@@ -275,7 +282,8 @@ namespace CherryCollector.Systems
 
         private bool CanLandOn(IMovable movable, Rectangle top, float desiredMoveY)
         {
-            if (_dropTimer > 0 || desiredMoveY <= 0) return false;
+            if (desiredMoveY <= 0) return false;
+            if (_dropTimer > 0 && top.Top < _dropFromY + DropReach) return false;
             return movable.Position.Y + movable.Height <= top.Top + SkinWidth;
         }
 

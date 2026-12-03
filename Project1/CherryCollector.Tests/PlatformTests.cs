@@ -110,6 +110,22 @@ namespace CherryCollector.Tests
         }
 
         [Fact]
+        public void OneWay_DroppingLandsOnAPlankOneTileBelow()
+        {
+            var lower = new OneWayPlatform(new Vector2(Plank().Bounds.X, Plank().Bounds.Y + 16));
+            var world = FloorAnd(Plank(), lower);
+            _body.Position = new Vector2(100, OnPlank);
+            Step(world, 5);
+
+            _input.Set(0, jump: false, down: true);
+            Step(world);
+            _input.Set(0, jump: false, down: false);
+            Step(world, 90);
+
+            Assert.Equal(OnPlank + 16, _body.Position.Y);
+        }
+
+        [Fact]
         public void OneWay_HoldingDownWithoutAFreshPress_DoesNotDrop()
         {
             var world = FloorAnd(Plank());

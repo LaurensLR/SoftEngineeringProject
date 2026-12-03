@@ -31,7 +31,7 @@ namespace CherryCollector.States.GameStates
     ///       - Transitioning to PlayingState  
     ///   CONTROLS:
     ///   Mouse, or the keyboard and gamepad through ButtonMenu (up/down moves the yellow focus,
-    ///   Enter, Space or pad A activates). Esc or pad B quits.
+    ///   Enter, Space or pad A activates). Esc or pad B moves to QUIT; a second press quits.
     ///   HARDCORE MODE:   
     ///   Toggles GameSettings.Hardcore, so a new game starts with 3 (normal) or
     ///   1 (hardcore) lives. With 1 life, one hit means instant game over!
@@ -71,10 +71,12 @@ namespace CherryCollector.States.GameStates
         /// </summary>
         public void Update(IGameContext context, GameTime gameTime)
         {
-            // Back (Esc) on the main menu quits. It is an edge, so a key still held from a previous screen is ignored.
+            // Back (Esc) first moves to QUIT and only quits on a second press, so one stray press never closes the game.
+            // It is an edge, so a key still held from a previous screen is ignored.
             if (context.Input.Back)
             {
-                context.Exit();
+                if (_menu.Selected == Quit) context.Exit();
+                else _menu.Select(Quit);
                 return;
             }
 

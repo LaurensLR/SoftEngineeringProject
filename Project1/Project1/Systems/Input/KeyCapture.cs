@@ -44,6 +44,9 @@ namespace CherryCollector.Systems.Input
             }
 
             _previous = now;
+
+            // Alt is for Alt+Enter (fullscreen) and Alt+Tab: never a key to bind
+            if (now.IsKeyDown(Keys.LeftAlt) || now.IsKeyDown(Keys.RightAlt)) return null;
             return found;
         }
     }

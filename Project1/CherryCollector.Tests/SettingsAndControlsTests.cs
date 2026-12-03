@@ -83,8 +83,63 @@ namespace CherryCollector.Tests
 
             bindings.Rebind(BindingAction.Pause, Keys.N); // takes N: Mute is left without a key
 
-            Assert.Equal(new[] { Keys.N }, bindings.Pause);
+            Assert.Equal(new[] { Keys.N, Keys.Escape }, bindings.Pause);
             Assert.Equal(new[] { Keys.O }, bindings.Mute); // Mute gets what Pause had
+        }
+
+        [Fact]
+        public void Rebind_Pause_NeverGivesEscapeAway()
+        {
+            var bindings = InputBindings.Default;
+
+            bindings.Rebind(BindingAction.Pause, Keys.M); // M was the only mute key
+
+            Assert.Equal(new[] { Keys.M, Keys.Escape }, bindings.Pause);
+            Assert.Equal(new[] { Keys.P }, bindings.Mute);
+        }
+
+        [Fact]
+        public void Rebind_PauseWithOnlyEscape_GivesTheOtherActionAFreeKey()
+        {
+            var bindings = InputBindings.Default;
+            bindings.Rebind(BindingAction.Jump, Keys.P); // leaves Pause with Esc only
+            Assert.Equal(new[] { Keys.Escape }, bindings.Pause);
+
+            bindings.Rebind(BindingAction.Pause, Keys.M);
+
+            Assert.Equal(new[] { Keys.M, Keys.Escape }, bindings.Pause);
+            var all = InputBindings.Actions.SelectMany(bindings.Get).ToArray();
+            Assert.Equal(all.Length, all.Distinct().Count()); // no key does two things
+            Assert.Single(bindings.Mute);
+        }
+
+        [Fact]
+        public void KeyCapture_IgnoresAltCombinations()
+        {
+            var held = new KeyboardState();
+            var capture = new KeyCapture(() => held);
+            capture.Poll();
+
+            held = new KeyboardState(Keys.LeftAlt);
+            Assert.Null(capture.Poll());
+            held = new KeyboardState(Keys.LeftAlt, Keys.Enter);
+            Assert.Null(capture.Poll());
+            held = new KeyboardState(Keys.Enter); // Alt let go first
+            Assert.Null(capture.Poll());
+        }
+
+        [Fact]
+        public void StartMenu_EscapeMovesToQuit_AndOnlyTheSecondPressQuits()
+        {
+            var context = new FakeGameContext();
+            var state = new StartState(null);
+            context.Input = new InputState(Back: true);
+
+            state.Update(context, TestWorld.Frame());
+            Assert.False(context.ExitCalled);
+
+            state.Update(context, TestWorld.Frame());
+            Assert.True(context.ExitCalled);
         }
 
         [Theory]
@@ -156,7 +211,7 @@ namespace CherryCollector.Tests
             var restored = InputBindings.Default;
             new ProgressTracker(new GameEvents(), store, new GameSettings(), new GameStats(new GameEvents()), restored);
 
-            Assert.Equal(new[] { Keys.O }, restored.Pause);
+            Assert.Equal(new[] { Keys.O, Keys.Escape }, restored.Pause);
             Assert.Equal(InputBindings.Default.Left, restored.Left);
         }
 

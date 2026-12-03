@@ -24,7 +24,7 @@ namespace CherryCollector.Entities.Base
     {
         private const float Gravity = 1500f;
         private const float MaxFallSpeed = 600f;
-        private const float FellOutOfWorldY = 2000f; // an enemy with no floor below is removed
+        private const float FallOutDepth = 1520f; // an enemy this far below the level is removed
 
         protected readonly IWorldQuery World;
 
@@ -77,7 +77,7 @@ namespace CherryCollector.Entities.Base
             }
 
             Position = new Vector2(Position.X, newY);
-            if (Position.Y > FellOutOfWorldY) Kill();
+            if (Position.Y > World.LevelHeight + FallOutDepth) Kill();
             return false;
         }
 

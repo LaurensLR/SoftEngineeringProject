@@ -17,7 +17,7 @@ The assembly is called `CherryCollector`. The code is written to show SOLID prin
 | Jump (hold for a higher jump) | Up arrow, W or Space |
 | Drop down through a one-way platform | Down arrow or S (press it while standing on the platform) |
 | Pause / resume | Esc or P |
-| Quit from the start menu | Esc |
+| Quit from the start menu | Esc twice (the first press moves to QUIT) |
 | Mute / unmute all sound | M |
 | Toggle windowed / fullscreen | F11 or Alt+Enter |
 | Every menu (start, pause, game over, win, level select, settings, controls) | Mouse (hover and click), **or** Up / Down (W / S) to move the yellow focus, Left / Right on the settings screen, Enter or Space to confirm, Esc to go back |
@@ -38,7 +38,7 @@ SETTINGS is on the start menu and on the pause menu (BACK returns to the menu yo
 | Show timer | Shows or hides the level timer in the HUD |
 | Controls | Lists the rebindable actions. Select one, press Enter (or click) and then the new key; Esc cancels. RESET DEFAULTS restores the standard keys |
 
-Rebinding rules: a rebound action has exactly that one key (RESET DEFAULTS brings back the arrows and WASD pairs). A key can only belong to one action: if you pick a key another action uses, that action loses it (and when that leaves it with no key it gets the keys your action had, so the two swap). Esc and F11 cannot be bound.
+Rebinding rules: a rebound action has exactly that one key (RESET DEFAULTS brings back the arrows and WASD pairs). A key can only belong to one action: if you pick a key another action uses, that action loses it (and when that leaves it with no key it gets the keys your action had, so the two swap). Esc always pauses and cannot be moved; F11 and Alt cannot be bound.
 
 Rules in short:
 
@@ -172,9 +172,6 @@ that folder with the game when you share it. The natives are not packed into the
 "Failed to load library: SDL2.dll". Unzip anywhere and run `CherryCollector.exe`; no .NET install is needed. The content
 is found through `AppContext.BaseDirectory`, so it works from any folder. Checked: from an extracted zip,
 `CherryCollector.exe --capture shots` exits 0 and writes the 19 PNGs.
-
-The workflow `.github/workflows/release.yml` does the same when a tag `v*` is pushed (for example `git tag v1.0.0` and
-`git push origin v1.0.0`) and attaches the zip to a new GitHub release.
 
 ## Design patterns
 

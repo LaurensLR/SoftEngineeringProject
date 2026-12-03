@@ -89,6 +89,13 @@ namespace CherryCollector.UI
             foreach (var button in _buttons) button.Draw(spriteBatch);
         }
 
+        /// <summary>Moves the focus to a button.</summary>
+        public void Select(int index)
+        {
+            _navigator.Select(index);
+            UpdateFocus();
+        }
+
         private void UpdateFocus()
         {
             for (int i = 0; i < _buttons.Length; i++) _buttons[i].Focused = i == _navigator.Selected;

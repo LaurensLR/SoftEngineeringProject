@@ -82,6 +82,21 @@ namespace CherryCollector.Tests
         }
 
         [Fact]
+        public void Snail_InALevelTallerThan2000Pixels_IsNotRemoved()
+        {
+            var rows = Enumerable.Repeat(".", 200).ToArray(); // 3200 px
+            rows[0] = "P";
+            var level = TestWorld.CreateLevelManager(null, rows);
+            level.CurrentLevelObjects.AddRange(TestWorld.Floor(0, 400, 2500));
+            var snail = new Snail(null, new Vector2(100, 2400), level);
+
+            for (int i = 0; i < 60; i++) snail.Update(TestWorld.Frame());
+
+            Assert.False(snail.IsDead);
+            Assert.Equal(2500 - 16, snail.Position.Y);
+        }
+
+        [Fact]
         public void LevelManagerUpdate_MakesSnailsFall_WithoutTypeChecks()
         {
             var level = World(TestWorld.Floor(0, 400));

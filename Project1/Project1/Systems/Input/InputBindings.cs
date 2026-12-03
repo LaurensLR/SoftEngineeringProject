@@ -27,7 +27,7 @@ namespace CherryCollector.Systems.Input
         public Keys[] Left { get; set; } = { Keys.Left, Keys.A };
         public Keys[] Right { get; set; } = { Keys.Right, Keys.D };
         public Keys[] Jump { get; set; } = { Keys.Up, Keys.W, Keys.Space };
-        public Keys[] Pause { get; set; } = { Keys.Escape, Keys.P };
+        public Keys[] Pause { get; set; } = { Keys.P, Keys.Escape }; // Esc always pauses, see Set
         public Keys[] Mute { get; set; } = { Keys.M };
         public Keys[] Down { get; set; } = { Keys.Down, Keys.S };
 
@@ -62,6 +62,11 @@ namespace CherryCollector.Systems.Input
         {
             if (keys == null || keys.Length == 0) return;
 
+            // Esc belongs to Pause: no other action can get it and Pause never loses it
+            keys = keys.Where(k => k != Keys.Escape).ToArray();
+            if (action == BindingAction.Pause) keys = keys.Append(Keys.Escape).ToArray();
+            if (keys.Length == 0) return;
+
             switch (action)
             {
                 case BindingAction.Left: Left = keys; break;
@@ -85,9 +90,8 @@ namespace CherryCollector.Systems.Input
         {
             if (!CanBind(key)) return;
 
-            var old = Get(action);
-            if (old.Length == 1 && old[0] == key) return;
-            var oldWithoutKey = old.Where(k => k != key).ToArray();
+            var old = Get(action).Where(k => k != key && k != Keys.Escape).ToArray();
+            if (old.Length == 0 && Get(action).Contains(key)) return;
 
             foreach (var other in Actions)
             {
@@ -96,10 +100,20 @@ namespace CherryCollector.Systems.Input
                 if (!keys.Contains(key)) continue;
 
                 var rest = keys.Where(k => k != key).ToArray();
-                Set(other, rest.Length > 0 ? rest : oldWithoutKey);
+                if (rest.Length == 0) rest = old.Length > 0 ? old : new[] { FirstFreeLetter() };
+                Set(other, rest);
             }
 
             Set(action, new[] { key });
+        }
+
+        // For an action that lost its only key to a Pause that had nothing but Esc to give back
+        private Keys FirstFreeLetter()
+        {
+            var used = Actions.SelectMany(Get).ToHashSet();
+            var letter = Keys.A;
+            while (used.Contains(letter)) letter++;
+            return letter;
         }
 
         /// <summary>Puts every rebindable action back on its standard keys.</summary>
