@@ -116,8 +116,8 @@ Unit tests (xUnit) cover the save file (round trip, missing and corrupt files), 
 
 Continuous integration (`.github/workflows/ci.yml`) builds the solution, runs these tests with coverage and runs the
 capture tour on every push and pull request. The workflow uploads the coverage report (cobertura XML and a
-ReportGenerator summary, also shown on the run page) and the capture PNGs as artifacts. The capture step is allowed to
-fail (`continue-on-error`): a `windows-latest` runner has no GPU, so the OpenGL window may not open there.
+ReportGenerator summary, also shown on the run page) and the capture PNGs as artifacts. The screenshots
+are made on Linux with software OpenGL, because the Windows runners have no usable OpenGL driver.
 
 ### Code coverage
 
