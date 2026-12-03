@@ -1,3 +1,4 @@
+﻿using CherryCollector.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -11,7 +12,7 @@ namespace CherryCollector.States.GameStates
     ///   Each concrete state:      
     ///     - Handles its own input (buttons, keys)     
     ///     - Manages its own UI elements (buttons, text)  
-    ///     - Can trigger transitions via game.SetGameState(new OtherState())    
+    ///     - Can trigger transitions via context.ChangeState(new OtherState())    
     ///   DESIGN PATTERN - STATE PATTERN:         
     ///   The State Pattern allows an object to change its behavior when its  
     ///   internal state changes. The object appears to change its class.    
@@ -21,7 +22,7 @@ namespace CherryCollector.States.GameStates
     ///     else if (gameState == "gameover") { /* 50 lines */ }   
     ///     // Messy, hard to maintain, violates OCP      
     ///   WITH State Pattern (GOOD):    
-    ///     _currentState.Update(game, gameTime);  // One line, delegates to state   
+    ///     _currentState.Update(context, gameTime);  // One line, delegates to state   
     ///     // Each state is its own class with focused responsibility    
     ///   SOLID PRINCIPLES APPLIED:     
     ///   [S] Single Responsibility Principle (SRP):     
@@ -36,23 +37,23 @@ namespace CherryCollector.States.GameStates
     ///  - Game1 treats all states identically through the interface          
     ///   [D] Dependency Inversion Principle (DIP):   
     /// - Game1 depends on IGameState abstraction, not concrete states    
-    ///       - States receive Game1 to access needed dependencies      
-    ///   IMPLEMENTED BY: StartState, PlayingState, GameOverState, WinState     
+    ///       - States receive an IGameContext (not Game1) to access needed dependencies      
+    ///   IMPLEMENTED BY: StartState, PlayingState, PauseState, GameOverState, WinState
     /// </summary>
     public interface IGameState
     {
         /// <summary>
         /// Processes input and updates state logic each frame.
         /// </summary>
-        /// <param name="game">Reference to Game1 for accessing Hero, LevelManager, etc.</param>
+        /// <param name="context">The game, as far as a state may use it (Hero, Levels, UI, input, ChangeState ...)</param>
         /// <param name="gameTime">Timing info for frame-independent updates</param>
-        void Update(Game1 game, GameTime gameTime);
+        void Update(IGameContext context, GameTime gameTime);
 
         /// <summary>
         /// Renders the state's visuals to the screen.
         /// </summary>
-        /// <param name="game">Reference to Game1 for accessing drawable objects</param>
+        /// <param name="context">The game, as far as a state may use it</param>
         /// <param name="spriteBatch">MonoGame SpriteBatch for 2D rendering</param>
-        void Draw(Game1 game, SpriteBatch spriteBatch);
+        void Draw(IGameContext context, SpriteBatch spriteBatch);
     }
 }

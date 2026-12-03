@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      # The content pipeline (MonoGame.Content.Builder.Task) runs the mgcb tool during the
+      # build. The csproj restores it by itself, doing it here first gives a clear error
+      # when the tool manifest is broken.
+      - name: Restore dotnet tools (mgcb)
+        run: dotnet tool restore --tool-manifest Project1/Project1/.config/dotnet-tools.json
+
+      - name: Restore
+        run: dotnet restore Project1/Project1.sln
+
+      - name: Build
+        run: dotnet build Project1/Project1.sln --configuration Release --no-restore
+
+      # coverlet.msbuild instruments the game while the tests run, so this step builds again.
+      # Game1, Program and the Capture classes are excluded (see the test csproj).
+      - name: Test with coverage
+        run: dotnet test Project1/Project1.sln --configuration Release --no-restore -p:CollectCoverage=true
+
+      # A failed test run writes no report: then these steps are skipped instead of failing too
+      - name: Restore report tool (ReportGenerator)
+        if: always() && hashFiles('Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml') != ''
+        run: dotnet tool restore --tool-manifest .config/dotnet-tools.json
+
+      - name: Coverage summary
+        if: always() && hashFiles('Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml') != ''
+        shell: bash
+        run: |
+          dotnet tool run reportgenerator "-reports:Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml" "-targetdir:coverage-report" "-reporttypes:MarkdownSummaryGithub;Cobertura"
+          cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: |
+            Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml
+            coverage-report/
+          if-no-files-found: warn
+
+      - name: Upload the built game
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-build
+          path: Project1/Project1/bin/Release/net8.0/
+          retention-days: 1
+
+  # The capture tour draws in a real OpenGL window. The Windows runners have no usable OpenGL
+  # driver; Linux draws in software (Mesa) on a virtual screen (Xvfb). The same build runs on both.
+  screenshots:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install a virtual screen and software OpenGL
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libgl1 libglx-mesa0
+
+      - name: Download the built game
+        uses: actions/download-artifact@v8
+        with:
+          name: game-build
+          path: game
+
+      - name: Capture tour
+        working-directory: game
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SDL_AUDIODRIVER: dummy
+        run: xvfb-run -a -s "-screen 0 1280x720x24" dotnet CherryCollector.dll --capture "$GITHUB_WORKSPACE/captures"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capture-screenshots
+          path: captures/
+          if-no-files-found: error

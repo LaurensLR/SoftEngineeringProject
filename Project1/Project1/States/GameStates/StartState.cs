@@ -1,4 +1,5 @@
-﻿using CherryCollector.UI;
+﻿using CherryCollector.Core;
+using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -11,6 +12,8 @@ namespace CherryCollector.States.GameStates
     ///   provides buttons to start the game, toggle difficulty, or quit.   
     ///   STATE TRANSITIONS:     
     ///     StartState → [START clicked] → PlayingState    
+    ///     StartState → [LEVEL SELECT clicked] → LevelSelectState
+    ///     StartState → [SETTINGS clicked] → SettingsState (BACK returns here)
     ///     StartState → [QUIT clicked]  → Exit game       
     ///   DESIGN PATTERNS APPLIED:       
     ///   [STATE PATTERN - Concrete State]       
@@ -26,20 +29,25 @@ namespace CherryCollector.States.GameStates
     ///       - Drawing the menu     
     ///       - Processing menu button clicks     
     ///       - Transitioning to PlayingState  
+    ///   CONTROLS:
+    ///   Mouse, or the keyboard and gamepad through ButtonMenu (up/down moves the yellow focus,
+    ///   Enter, Space or pad A activates). Esc or pad B moves to QUIT; a second press quits.
     ///   HARDCORE MODE:   
-    ///   Toggles Hero.MaxLives between 3 (normal) and 1 (hardcore). 
-    ///   When MaxLives is 1, one hit means instant game over!    
+    ///   Toggles GameSettings.Hardcore, so a new game starts with 3 (normal) or
+    ///   1 (hardcore) lives. With 1 life, one hit means instant game over!
     /// </summary>
     public class StartState : IGameState
     {
         // UI COMPONENTS - Buttons for user interaction
-        private readonly Button _startButton;
         private readonly Button _hardcoreButton;
-        private readonly Button _quitButton;
+        private readonly ButtonMenu _menu;
         private readonly SpriteFont _font;
 
         // DEBOUNCE - Prevents accidental clicks during state transitions
         private float _inputDelay = 0.5f;
+
+        // Order of the buttons in the menu
+        private const int Start = 0, LevelSelect = 1, Settings = 2, Hardcore = 3, Quit = 4;
 
         /// <summary>
         /// Creates the menu state with all UI buttons.
@@ -49,16 +57,29 @@ namespace CherryCollector.States.GameStates
             _font = font;
 
             // Create buttons at specific screen positions (800x480 virtual coordinates)
-            _startButton = new Button(new Rectangle(325, 220, 150, 40), "START", font, Color.White);
-            _hardcoreButton = new Button(new Rectangle(300, 280, 200, 40), "HARDCORE: OFF", font, Color.White);
-            _quitButton = new Button(new Rectangle(325, 340, 150, 40), "QUIT", font, Color.White);
+            _hardcoreButton = new Button(new Rectangle(290, 292, 220, 38), "HARDCORE: OFF", font, Color.White);
+            _menu = new ButtonMenu(0f,
+                new Button(new Rectangle(325, 160, 150, 38), "START", font, Color.White),
+                new Button(new Rectangle(290, 204, 220, 38), "LEVEL SELECT", font, Color.White),
+                new Button(new Rectangle(310, 248, 180, 38), "SETTINGS", font, Color.White),
+                _hardcoreButton,
+                new Button(new Rectangle(325, 336, 150, 38), "QUIT", font, Color.White));
         }
 
         /// <summary>
         /// Updates menu state: handles button clicks with debounce protection.
         /// </summary>
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
+            // Back (Esc) first moves to QUIT and only quits on a second press, so one stray press never closes the game.
+            // It is an edge, so a key still held from a previous screen is ignored.
+            if (context.Input.Back)
+            {
+                if (_menu.Selected == Quit) context.Exit();
+                else _menu.Select(Quit);
+                return;
+            }
+
             // DEBOUNCE: Wait before accepting input
             if (_inputDelay > 0)
             {
@@ -67,43 +88,46 @@ namespace CherryCollector.States.GameStates
             }
 
             // Sync button text with actual game state
-            _hardcoreButton.Text = (game.Hero.MaxLives == 1) ? "HARDCORE: ON" : "HARDCORE: OFF";
+            _hardcoreButton.Text = context.Settings.Hardcore ? "HARDCORE: ON" : "HARDCORE: OFF";
 
-            // START: Begin new game
-            if (_startButton.IsClicked(game.ScaleMatrix))
+            switch (_menu.Update(context, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
-                game.ResetGame();
-            }
-
-            // HARDCORE: Toggle difficulty
-            if (_hardcoreButton.IsClicked(game.ScaleMatrix))
-            {
-                game.Hero.MaxLives = (game.Hero.MaxLives == 3) ? 1 : 3;
-                _inputDelay = 0.2f; // Prevent rapid toggling
-            }
-
-            // QUIT: Exit application
-            if (_quitButton.IsClicked(game.ScaleMatrix))
-            {
-                game.Exit();
+                case Start:
+                    context.ResetGame();
+                    break;
+                case LevelSelect:
+                    context.ChangeState(new LevelSelectState(_font, context.Levels.LevelCount));
+                    break;
+                case Settings:
+                    context.ChangeState(new SettingsState(_font, this));
+                    break;
+                case Hardcore:
+                    context.Settings.Hardcore = !context.Settings.Hardcore;
+                    _inputDelay = 0.2f; // Prevent rapid toggling
+                    break;
+                case Quit:
+                    context.Exit();
+                    break;
             }
         }
 
         /// <summary>
         /// Draws the menu: title and all buttons.
         /// </summary>
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             // Draw centered title
             string title = "Cherry dungeons";
-            Vector2 titleSize = _font.MeasureString(title);
-            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 100);
-            spriteBatch.DrawString(_font, title, titlePosition, Color.Red);
+            const float titleScale = 2f;
+            Vector2 titleSize = _font.MeasureString(title) * titleScale;
+            Vector2 titlePosition = new Vector2(400 - (titleSize.X / 2), 80);
+            spriteBatch.DrawString(_font, title, titlePosition, Color.Red, 0f, Vector2.Zero, titleScale, SpriteEffects.None, 0f);
 
-            // Draw all buttons
-            _startButton.Draw(spriteBatch);
-            _hardcoreButton.Draw(spriteBatch);
-            _quitButton.Draw(spriteBatch);
+            // Controls hint at the bottom: two short lines (the keys can be changed under SETTINGS)
+            CenteredText.Draw(spriteBatch, _font, "KEYS: ARROWS/WASD MOVE, SPACE JUMP, ESC PAUSE", 410, Color.LightGray);
+            CenteredText.Draw(spriteBatch, _font, "PAD: STICK MOVE, A JUMP, START PAUSE, B BACK", 436, Color.LightGray);
+
+            _menu.Draw(spriteBatch);
         }
     }
 }

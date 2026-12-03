@@ -14,13 +14,13 @@ namespace CherryCollector.States.HeroStates
     ///   at runtime. When damaged, the Hero transitions to DeadState. When alive,   
     ///   it stays in NormalState with full control.     
     ///   HERO STATE TRANSITIONS:  
-    ///     NormalState ──► DeadState (when Lives <= 0 or falls off map)              
+    ///     NormalState ──► DeadState (when Lives <= 0, also a fall off the map on the last life)              
     ///     DeadState ──► NormalState (on level reset)
     ///   [DELEGATION PATTERN] 
     ///   NormalState doesn't calculate physics itself - it delegates to:             
     ///     • PhysicsManager: All movement, gravity, collision  
     ///     • AnimationManager: Visual sprite updates 
-    ///     • InputReader: Reading player input 
+    ///     • Hero.Input: the InputState of this frame 
     ///   SOLID PRINCIPLES APPLIED:     
     ///   [S] Single Responsibility Principle (SRP):  
     ///       NormalState ONLY orchestrates the Hero's normal behavior.
@@ -38,14 +38,10 @@ namespace CherryCollector.States.HeroStates
 
         public void Update(Hero hero, GameTime gameTime)
         {
-            var objects = hero.LevelManager.CurrentLevelObjects;
+            // Jumping (coyote time, buffer, variable height) is handled inside PhysicsManager
+            hero.ApplyPhysics(gameTime);
 
-            hero.PhysicsManager.Update(hero, objects, gameTime);
-
-            if (hero.InputReader.ReadInput().Y > 0)
-                hero.PhysicsManager.Jump();
-
-            hero.AnimationManager.Update(new Vector2(hero.InputReader.ReadInput().X, 0), gameTime);
+            hero.AnimationManager.Update(new Vector2(hero.Input.MoveX, 0), gameTime);
         }
     }
 }

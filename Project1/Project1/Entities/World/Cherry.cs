@@ -1,4 +1,5 @@
-using CherryCollector.Core;
+ï»¿using CherryCollector.Core;
+using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -9,18 +10,21 @@ namespace CherryCollector.Entities.World
     ///   PURPOSE:      
     ///   Represents a collectible cherry that the Hero must gather to unlock the    
     ///   level's exit door. All cherries must be collected before completing level. 
+    ///   It bobs up and down: a sine wave moves only where it is DRAWN (BobOffset);
+    ///   Bounds, and so collisions, stay where the cherry really is.
     ///   DESIGN PATTERNS APPLIED:  
     ///   [FACTORY PATTERN - Product] 
     ///   Cherry is created by LevelObjectFactory when it encounters 'C' character.  
     ///   Level doesn't instantiate Cherry directly.    
     ///   [OBSERVER PATTERN (implicit)]     
     ///   The Cherry's state change (IsCollected = true) is observed by:   
-    ///     • LevelManager: Checks AllCherriesCollected() for door unlock     
-    ///     • LevelManager.Update(): Removes collected cherries 
+    ///     â€¢ LevelManager: Checks AllCherriesCollected() for door unlock     
+    ///     â€¢ LevelManager.Update(): Removes collected cherries 
     ///   SOLID PRINCIPLES APPLIED:    
     ///   [S] Single Responsibility Principle (SRP):         
     ///       Cherry ONLY tracks its own collected state and visual.   
-    ///       It doesn't update score, play sounds, or check win conditions.
+    ///       It doesn't update score, play sounds, or check win conditions: it only
+    ///       publishes CherryCollected on the event bus, and others listen.
     ///   [O] Open/Closed Principle (OCP):   
     ///       New collectible types (coins, gems) can be added following same
     ///  pattern without modifying Cherry or collection logic.
@@ -30,7 +34,7 @@ namespace CherryCollector.Entities.World
     /// </summary>
 
 
-    public class Cherry : IGameObject
+    public class Cherry : IGameObject, ICollectable
     {
         private readonly Texture2D _texture;
         public Vector2 Position { get; private set; }
@@ -39,8 +43,16 @@ namespace CherryCollector.Entities.World
 
         public bool IsCollected { get; private set; }
 
-        public Cherry(Texture2D texture, Vector2 position)
+        private readonly IEventBus _events;
+        private float _time;
+
+        /// <summary>Vertical shift of the picture in pixels (up is negative). Never applied to Bounds.</summary>
+        public float BobOffset => Bobbing.Offset(_time, Position.X);
+
+        /// <param name="events">Where CherryCollected is published; null = nobody listens.</param>
+        public Cherry(Texture2D texture, Vector2 position, IEventBus events = null)
         {
+            _events = events;
             _texture = texture;
             Position = position;
             IsCollected = false;
@@ -48,22 +60,25 @@ namespace CherryCollector.Entities.World
 
         public void Update(GameTime gameTime)
         {
-
+            _time += (float)gameTime.ElapsedGameTime.TotalSeconds;
         }
 
         public void Draw(SpriteBatch spriteBatch)
         {
             if (!IsCollected)
             {
-                spriteBatch.Draw(_texture, Bounds, Color.White);
+                var area = Bounds;
+                area.Y += (int)BobOffset;
+                spriteBatch.Draw(_texture, area, Color.White);
             }
         }
 
         public void OnCollision(IGameObject other)
         {
-            if (other.CollisionType == CollisionType.Hero)
+            if (!IsCollected && other.CollisionType == CollisionType.Hero)
             {
                 IsCollected = true;
+                _events?.Publish(new CherryCollected(Position));
             }
         }
     }

@@ -1,4 +1,4 @@
-using CherryCollector.Entities.World;
+ï»¿using CherryCollector.Entities.World;
 using Microsoft.Xna.Framework;
 
 namespace CherryCollector.States.HeroStates
@@ -9,17 +9,17 @@ namespace CherryCollector.States.HeroStates
     ///   Defines the contract for Hero state classes, enabling the State Pattern.   
     ///   Each state encapsulates a specific behavior mode for the Hero character.   
     ///   INTERFACE METHODS:   
-    ///     • Enter(Hero): Called once when transitioning TO this state  
+    ///     â€¢ Enter(Hero): Called once when transitioning TO this state  
     ///       - Initialize state-specific settings (stop movement, play animation)   
-    ///     • Update(Hero, GameTime): Called every frame while IN this state    
+    ///     â€¢ Update(Hero, GameTime): Called every frame while IN this state    
     ///    - Contains the main behavior logic for this state  
     ///   DESIGN PATTERNS APPLIED:  
     ///   [STATE PATTERN - State Interface]    
     ///   IHeroState is the abstract state interface in the State Pattern: 
-    ///     • Defines common interface for all concrete states     
-    ///     • Hero (Context) holds reference to current IHeroState     
-    ///     • Hero delegates Update() to current state    
-    ///     • Behavior changes by swapping state objects, not with if-else    
+    ///     â€¢ Defines common interface for all concrete states     
+    ///     â€¢ Hero (Context) holds reference to current IHeroState     
+    ///     â€¢ Hero delegates Update() to current state    
+    ///     â€¢ Behavior changes by swapping state objects, not with if-else    
     ///   WHY STATE PATTERN?         
     ///   Without State Pattern (messy):        
     ///     if (isDead) { /* death logic */ }      
@@ -34,9 +34,9 @@ namespace CherryCollector.States.HeroStates
     ///   [D] Dependency Inversion Principle (DIP):   
     ///   Hero depends on IHeroState abstraction, not concrete states.  
     ///     This enables:   
-    ///         • Easy state switching at runtime    
-    ///    • Unit testing with mock states     
-    ///     • Adding new states without changing Hero
+    ///         â€¢ Easy state switching at runtime    
+    ///    â€¢ Unit testing with mock states     
+    ///     â€¢ Adding new states without changing Hero
     ///   [S] Single Responsibility Principle (SRP):  
     /// Each state class handles ONE behavior mode.    
     ///       NormalState = gameplay, DeadState = death animation. 

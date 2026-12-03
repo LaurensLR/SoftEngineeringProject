@@ -1,1 +1,15 @@
-.vs
+# Visual Studio
+.vs/
+*.user
+
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Capture-mode screenshots
+captures/
+
+# Release zips and coverage output
+artifacts/
+TestResults/
+coverage-report/

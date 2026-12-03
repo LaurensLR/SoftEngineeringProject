@@ -28,8 +28,8 @@ namespace CherryCollector.States.HeroStates
     {
         public void Enter(Hero hero)
         {
-            hero.Speed = Vector2.Zero;
-            hero.PhysicsManager.CancelJump();
+            hero.StopMoving();
+            hero.StopJump();
             hero.AnimationManager.PlayDeath();
         }
 

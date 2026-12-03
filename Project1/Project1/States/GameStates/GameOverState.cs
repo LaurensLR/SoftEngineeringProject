@@ -1,4 +1,4 @@
-﻿using CherryCollector;
+﻿using CherryCollector.Core;
 using CherryCollector.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -11,7 +11,7 @@ namespace CherryCollector.States.GameStates
     ///   Displayed when the player loses all lives. Offers options to retry the     
     ///   current level or rage quit the game entirely.
     ///   STATE TRANSITIONS:
-    ///     GameOverState → [RETRY clicked]→ PlayingState (same level)
+    ///     GameOverState → [RETRY clicked / confirmed]→ PlayingState (same level)
     ///     GameOverState → [QUIT clicked]   → Exit game    
     ///   DESIGN PATTERNS APPLIED:
     ///   [STATE PATTERN - Concrete State]    
@@ -21,16 +21,16 @@ namespace CherryCollector.States.GameStates
     ///   [S] Single Responsibility Principle (SRP):    
     ///       This class ONLY handles:      
     ///       - Displaying the game over screen  
-    ///       - Processing retry/quit button clicks    
+    ///       - Processing retry/quit (mouse, keyboard or pad through ButtonMenu)
     ///   KEY DIFFERENCE FROM ResetGame():
     ///   RestartLevel() keeps the current level index - player doesn't lose
-    ///   progress to earlier levels. Only the hero state resets.     
+    ///   progress to earlier levels. Only the hero resets (lives refilled).
     /// </summary>
     public class GameOverState : IGameState
     {
         // UI COMPONENTS
-        private readonly Button _retryButton;
-        private readonly Button _rqButton;
+        private readonly ButtonMenu _menu;
+        private const int Retry = 0, RageQuit = 1;
         private readonly SpriteFont _font;
 
         /// <summary>
@@ -39,36 +39,35 @@ namespace CherryCollector.States.GameStates
         public GameOverState(SpriteFont font)
         {
             _font = font;
-            _retryButton = new Button(new Rectangle(325, 220, 150, 40), "RETRY", font, Color.White);
-            _rqButton = new Button(new Rectangle(325, 280, 150, 40), "RAGE QUIT", font, Color.White);
+            // Space and pad A also jump: Confirm waits a moment so a player still mashing jump does not retry by accident
+            _menu = new ButtonMenu(0.5f,
+                new Button(new Rectangle(325, 220, 150, 40), "RETRY", font, Color.White),
+                new Button(new Rectangle(325, 280, 150, 40), "RAGE QUIT", font, Color.White));
         }
 
         /// <summary>
         /// Handles button clicks on the game over screen.
         /// </summary>
-        public void Update(Game1 game, GameTime gameTime)
+        public void Update(IGameContext context, GameTime gameTime)
         {
-            // RETRY: Restart current level only (keeps progress)
-            if (_retryButton.IsClicked(game.ScaleMatrix))
+            switch (_menu.Update(context, (float)gameTime.ElapsedGameTime.TotalSeconds))
             {
-                game.RestartLevel();
-            }
-
-            // QUIT: Close the game
-            if (_rqButton.IsClicked(game.ScaleMatrix))
-            {
-                game.Exit();
+                case Retry: // restart the current level only (keeps progress)
+                    context.RestartLevel();
+                    break;
+                case RageQuit: // close the game
+                    context.Exit();
+                    break;
             }
         }
 
         /// <summary>
         /// Draws the game over screen with title and buttons.
         /// </summary>
-        public void Draw(Game1 game, SpriteBatch spriteBatch)
+        public void Draw(IGameContext context, SpriteBatch spriteBatch)
         {
             spriteBatch.DrawString(_font, "GAME OVER", new Vector2(345, 180), Color.Red);
-            _retryButton.Draw(spriteBatch);
-            _rqButton.Draw(spriteBatch);
+            _menu.Draw(spriteBatch);
         }
     }
 }
