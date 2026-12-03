@@ -8,7 +8,8 @@ namespace CherryCollector.Systems.Capture
     ///   PURPOSE:
     ///   Starts the game in capture mode and turns the outcome into a process exit code:
     ///   0 when the demo finished, 1 when anything threw. The exception text is written
-    ///   to error.txt in the output directory so a tool can read what went wrong.
+    ///   to error.txt in the output directory so a tool can read what went wrong, and its
+    ///   message to the console. Asked for the script names, it only prints those.
     ///   SOLID PRINCIPLES APPLIED:
     ///   [S] Only start-up and error reporting; Program.cs stays a few lines long.
     /// </summary>
@@ -16,6 +17,12 @@ namespace CherryCollector.Systems.Capture
     {
         public static int Run(CaptureOptions options)
         {
+            if (options.ListScripts)
+            {
+                foreach (string name in CaptureScripts.Names(CaptureScripts.CountLevels())) CaptureConsole.WriteLine(name);
+                return 0;
+            }
+
             try
             {
                 using var game = new Game1(options);
@@ -24,6 +31,7 @@ namespace CherryCollector.Systems.Capture
             }
             catch (Exception ex)
             {
+                CaptureConsole.WriteLine(ex.Message);
                 try
                 {
                     Directory.CreateDirectory(options.OutputDirectory);

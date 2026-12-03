@@ -8,3 +8,8 @@
 
 # Capture-mode screenshots
 captures/
+
+# Release zips and coverage output
+artifacts/
+TestResults/
+coverage-report/

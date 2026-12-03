@@ -1,15 +1,21 @@
-﻿using CherryCollector.States.GameStates;
+﻿using CherryCollector.Entities.Base;
+using CherryCollector.Levels;
+using CherryCollector.States.GameStates;
 using CherryCollector.Systems.Save;
 using CherryCollector.Systems.Events;
 using Microsoft.Xna.Framework;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace CherryCollector.Systems.Capture
 {
     /// <summary>
     ///   CaptureScripts CLASS - THE AVAILABLE DEMOS
     ///   PURPOSE:
-    ///   Creates a CaptureScript by name. "tour" visits every screen of the game:
+    ///   Creates a CaptureScript by name (<c>--script &lt;name&gt;</c>). The names are "tour" (the
+    ///   default), "level1" to "levelN" (one per level, N from the level count), "stomp", "pause"
+    ///   and "menus". "tour" visits every screen of the game:
     ///   menu, level select (with fake saved best times), level 1 (intro + run), pause, levels 2 and 3, one picture of each new
     ///   level 4 to 8 (the hero is placed at a spot that shows its mechanic), game over and the
     ///   win screen with its table (the script completes every level, so the fake bests give NEW BEST tags),
@@ -17,21 +23,112 @@ namespace CherryCollector.Systems.Capture
     ///   The tour runs on an in-memory save, never the real save file.
     ///   DESIGN PATTERNS APPLIED:
     ///   [FACTORY METHOD] Create(name) hides how a script is built.
+    ///   [REGISTRY] Names and builders sit in one table, so the list of names can never differ
+    ///   from what Create accepts.
     ///   SOLID PRINCIPLES APPLIED:
-    ///   [O] Adding a demo means adding one case and one method.
+    ///   [O] Adding a demo means adding one table entry and one method.
     ///   [S] Only knows WHAT to show; CaptureDirector knows HOW to run and save it.
     ///   The scripts switch states directly through Game1; the states themselves
     ///   know nothing about capture mode.
     /// </summary>
     public static class CaptureScripts
     {
-        public static CaptureScript Create(string name)
+        /// <summary>How many levels the game has (counted from the level files), for the per-level scripts.</summary>
+        public static int CountLevels() => new FileLevelRepository().GetLevels().Count;
+
+        /// <summary>The script names in listing order: tour, level1..levelN, stomp, pause, menus.</summary>
+        public static IReadOnlyList<string> Names(int levelCount) => Registry(levelCount).Select(entry => entry.Name).ToList();
+
+        /// <exception cref="ArgumentException">The name is not in <see cref="Names"/>.</exception>
+        public static CaptureScript Create(string name, int levelCount)
         {
-            return name switch
+            foreach (var (scriptName, build) in Registry(levelCount))
+                if (scriptName == name) return build();
+
+            throw new ArgumentException(
+                $"Unknown capture script '{name}'. Available: {string.Join(", ", Names(levelCount))}");
+        }
+
+        private static IEnumerable<(string Name, Func<CaptureScript> Build)> Registry(int levelCount)
+        {
+            yield return ("tour", Tour);
+            for (int level = 1; level <= levelCount; level++)
             {
-                "tour" => Tour(),
-                _ => throw new ArgumentException($"Unknown capture script '{name}'. Available: tour"),
-            };
+                int number = level; // own copy for the closure
+                yield return ($"level{number}", () => LevelRun(number));
+            }
+            yield return ("stomp", Stomp);
+            yield return ("pause", PauseResume);
+            yield return ("menus", Menus);
+        }
+
+        // Start one level and run right with jumps for a few seconds (the hero may well die in a hard level;
+        // the pictures then show where the straight run ends)
+        private static CaptureScript LevelRun(int level)
+        {
+            var script = new CaptureScript($"level{level}") { EndFrame = 282 };
+            script.Input
+                .At(10, 1)
+                .At(30, 1, true).At(64, 1)
+                .At(95, 1, true).At(125, 1)
+                .At(160, 1, true).At(190, 1)
+                .At(230, 1, true).At(260, 1);
+
+            return script
+                .Do(2, game => game.StartGameAt(level))
+                .Shot(6, "start")
+                .Shot(100, "run_1s")
+                .Shot(190, "run_3s")
+                .Shot(280, "run_5s");
+        }
+
+        // Level 2 has snails: the hero is dropped on the first enemy and bounces off it
+        private static CaptureScript Stomp()
+        {
+            var script = new CaptureScript("stomp") { EndFrame = 70 };
+            return script
+                .Do(2, game => game.StartGameAt(2))
+                .Do(10, PlaceHeroAboveFirstEnemy)
+                .Shot(12, "above_enemy")
+                .Shot(26, "stomp")
+                .Shot(34, "bounce")
+                .Shot(68, "after");
+        }
+
+        // Pause freezes the running game and resume goes back to the same PlayingState
+        private static CaptureScript PauseResume()
+        {
+            PlayingState playing = null;
+            var script = new CaptureScript("pause") { EndFrame = 130 };
+            script.Input.At(10, 1).At(40, 1, true).At(70, 1);
+
+            return script
+                .Do(2, game =>
+                {
+                    game.ResetGame();
+                    playing = new PlayingState();
+                    game.ChangeState(playing);
+                })
+                .Shot(30, "before_pause")
+                .Do(50, game => game.ChangeState(new PauseState(game.Font, playing)))
+                .Shot(56, "paused")
+                .Shot(80, "still_paused")
+                .Do(84, game => game.ChangeState(playing))
+                .Shot(90, "resumed")
+                .Shot(128, "running_again");
+        }
+
+        // The screens before a game: start menu, level select, settings and the key bindings
+        private static CaptureScript Menus()
+        {
+            return new CaptureScript("menus") { EndFrame = 34, SaveStore = new InMemorySaveStore(FakeProgress()) }
+                .Shot(3, "start")
+                .Do(6, game => game.ChangeState(new LevelSelectState(game.Font, game.Levels.LevelCount)))
+                .Shot(10, "level_select")
+                .Do(13, game => game.ChangeState(new SettingsState(game.Font, new StartState(game.Font))))
+                .Shot(18, "settings")
+                .Do(21, game => game.ChangeState(new ControlsState(game.Font, new StartState(game.Font))))
+                .Shot(26, "controls");
         }
 
         private static CaptureScript Tour()
@@ -110,6 +207,16 @@ namespace CherryCollector.Systems.Capture
         {
             for (int level = 1; level <= game.Levels.LevelCount; level++)
                 game.Events.Publish(new LevelCompleted(level));
+        }
+
+        // Puts the hero 40 px above the first enemy of the level; it falls onto it and stomps it
+        private static void PlaceHeroAboveFirstEnemy(Game1 game)
+        {
+            var enemy = game.Levels.CurrentLevelObjects.OfType<Enemy>().FirstOrDefault();
+            if (enemy == null) return;
+            Rectangle bounds = enemy.Bounds;
+            game.Hero.Respawn(new Vector2(bounds.Center.X - 8, bounds.Top - 70));
+            game.FocusCameraOnHero();
         }
 
         // Same steps PlayingState takes when a door is entered

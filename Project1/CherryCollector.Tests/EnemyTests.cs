@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework;
 
 namespace CherryCollector.Tests
 {
-    /// <summary>The frog (C6) and the turret with its projectiles (C7).</summary>
+    /// <summary>The bat, the frog (C6) and the turret with its projectiles (C7).</summary>
     public class EnemyTests
     {
         private const float FloorTop = TestWorld.FloorY;
@@ -29,6 +29,26 @@ namespace CherryCollector.Tests
         }
 
         private static Frog FrogOn(LevelManager level, float x) => new Frog(new Vector2(x, FloorTop - 14), level);
+
+        // ===== Bat =====
+
+        [Fact]
+        public void Bat_HoversUpAndDownAroundItsStart_AndNeverMovesSideways()
+        {
+            var bat = new Bat(null, new Vector2(100, 150));
+
+            float minY = 150, maxY = 150;
+            for (int i = 0; i < 180; i++) // 3 s: more than one full wave
+            {
+                bat.Update(TestWorld.Frame());
+                minY = Math.Min(minY, bat.Position.Y);
+                maxY = Math.Max(maxY, bat.Position.Y);
+                Assert.Equal(100, bat.Position.X);
+            }
+
+            Assert.Equal(120, minY, 0.5f);
+            Assert.Equal(180, maxY, 0.5f);
+        }
 
         // ===== Frog =====
 
@@ -112,6 +132,26 @@ namespace CherryCollector.Tests
             Run(level, Frog.JumpInterval * 3);
 
             Assert.True(frog.Position.X + 16 <= 130 + 1, $"the frog went into the wall, x={frog.Position.X}");
+        }
+
+        [Fact]
+        public void Frog_UnderALowCeiling_BumpsItsHead_AndLandsAgain()
+        {
+            var ceiling = new Tile(null, new Rectangle(0, 150, 800, 16)); // 20 px above the frog, it jumps 59 px
+            var level = Level(new Vector2(200, 186), ceiling);
+            var frog = FrogOn(level, 100);
+            level.CurrentLevelObjects.Add(frog);
+
+            float minY = frog.Position.Y;
+            for (int i = 0; i < (int)((Frog.JumpInterval + 0.6f) * 60); i++)
+            {
+                level.Update(TestWorld.Frame());
+                minY = Math.Min(minY, frog.Position.Y);
+            }
+
+            Assert.Equal(ceiling.Bounds.Bottom, minY);
+            Assert.Equal(FloorTop - 14, frog.Position.Y);
+            Assert.False(frog.IsAirborne);
         }
 
         [Fact]

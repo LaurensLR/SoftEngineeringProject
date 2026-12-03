@@ -43,7 +43,7 @@ namespace CherryCollector.Systems.Capture
 
         public CaptureDirector(CaptureOptions options)
         {
-            _script = CaptureScripts.Create(options.ScriptName);
+            _script = CaptureScripts.Create(options.ScriptName, CaptureScripts.CountLevels());
             _outputDirectory = options.OutputDirectory;
             Directory.CreateDirectory(_outputDirectory);
         }

@@ -114,8 +114,23 @@ Unit tests (xUnit) cover the save file (round trip, missing and corrupt files), 
 
     dotnet test Project1/Project1.sln
 
-Continuous integration (`.github/workflows/ci.yml`) builds the solution and runs these tests on every push and pull
-request.
+Continuous integration (`.github/workflows/ci.yml`) builds the solution, runs these tests with coverage and runs the
+capture tour on every push and pull request. The workflow uploads the coverage report (cobertura XML and a
+ReportGenerator summary, also shown on the run page) and the capture PNGs as artifacts. The capture step is allowed to
+fail (`continue-on-error`): a `windows-latest` runner has no GPU, so the OpenGL window may not open there.
+
+### Code coverage
+
+Coverage uses coverlet (`coverlet.msbuild` in the test project). From the repository root:
+
+    dotnet test Project1/CherryCollector.Tests/CherryCollector.Tests.csproj -p:CollectCoverage=true
+    dotnet tool restore --tool-manifest .config/dotnet-tools.json
+    dotnet tool run reportgenerator "-reports:Project1/CherryCollector.Tests/TestResults/coverage.cobertura.xml" "-targetdir:coverage-report" "-reporttypes:Html"
+
+`Game1`, `Program` and the `Systems/Capture` classes are not measured (they need a real window; the capture tour covers
+them). The run takes about two minutes because of the instrumentation. Line coverage on 2026-12-03: 79.0% for the game
+as a whole; Systems 82.6%, Levels 97.2%, Entities 79.2% (Systems, Entities and Levels together 82.7%). CI measures the
+Release build, which counts fewer lines, so its numbers differ by about a percent.
 
 ### Capture mode
 
@@ -129,9 +144,37 @@ or without the script:
 
     dotnet run --project Project1/Project1/CherryCollector.csproj -- --capture captures
 
-`--script <name>` picks another demo (the default and only one is `tour`). Exit code 0 means the demo finished. On
-an exception the exit code is 1 and the error is written to `captures/error.txt`. Without `--capture` the game
+`--capture` without a folder writes to `captures`. `--script <name>` picks another demo; `--script list` (or
+`--list-scripts`) prints the names and exits:
+
+| Script | Shows |
+|---|---|
+| `tour` | The default: every screen of the game (19 pictures) |
+| `level1` ... `level8` | One per level (generated from the number of level files): the start and a few seconds of scripted running |
+| `stomp` | The hero drops on the first enemy of level 2 and bounces off |
+| `pause` | Running, pause, still paused, resume |
+| `menus` | Start menu, level select, settings, controls |
+
+`powershell -File Project1/capture.ps1 captures -Script level4` does the same through the script. Exit code 0 means the demo finished. On
+an exception the exit code is 1 and the error is written to the console and to `captures/error.txt`. Without `--capture` the game
 starts normally.
+
+## Release
+
+`release.ps1` builds a self-contained single-file Windows release and zips it:
+
+    powershell -File release.ps1 -Version 1.0.0
+
+The zip is `artifacts/CherryDungeons-1.0.0-win-x64.zip` (`artifacts/` is not in git). It holds `CherryCollector.exe` (the
+game and the .NET runtime), `SDL2.dll` and `openal.dll` (MonoGame natives), the `Content` folder (textures and level
+maps) and the `Licenses` folder: the license texts of the font, the snail, the hero, SDL2, OpenAL Soft and .NET. Keep
+that folder with the game when you share it. The natives are not packed into the exe: with `IncludeNativeLibrariesForSelfExtract` MonoGame fails with
+"Failed to load library: SDL2.dll". Unzip anywhere and run `CherryCollector.exe`; no .NET install is needed. The content
+is found through `AppContext.BaseDirectory`, so it works from any folder. Checked: from an extracted zip,
+`CherryCollector.exe --capture shots` exits 0 and writes the 19 PNGs.
+
+The workflow `.github/workflows/release.yml` does the same when a tag `v*` is pushed (for example `git tag v1.0.0` and
+`git push origin v1.0.0`) and attaches the zip to a new GitHub release.
 
 ## Design patterns
 
